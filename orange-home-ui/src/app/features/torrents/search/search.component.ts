@@ -356,7 +356,8 @@ switchToDirectSearch() {
     let torrentUrl = result.MagnetUri;
 
     if (result.Link && !result.Link.startsWith('magnet:')) {
-      torrentUrl = result.Link.replace(/^https?:\/\/[^/]+(\/dl\/.*)$/i, `http://127.0.0.1/api/jackett$1`);
+      const port = window.location.port ? `:${window.location.port}` : '';
+      torrentUrl = result.Link.replace(/^https?:\/\/[^/]+(\/dl\/.*)$/i, `http://127.0.0.1${port}/api/jackett$1`);
     }
 
     this.qbService.addTorrent(torrentUrl, isSeries, category).subscribe({
