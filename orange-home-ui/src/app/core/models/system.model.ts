@@ -4,9 +4,10 @@ export interface SystemStatus {
   actions: {
     reboot: boolean;
     shutdown: boolean;
+    stopmedia: boolean;
   };
   actionInProgress: boolean;
-  currentAction: 'reboot' | 'shutdown' | null;
+  currentAction: 'reboot' | 'shutdown' | 'stopmedia' | null;
   time: string;
   uptimeSeconds: number | null;
   cpuTempCelsius: number | null;

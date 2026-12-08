@@ -38,6 +38,14 @@ export class SystemService {
     );
   }
 
+  stopmedia(): Observable<SystemActionResponse> {
+    return this.http.post<SystemActionResponse>(
+      `${this.baseUrl}/actions/stopmedia`,
+      null,
+      { headers: this.actionHeaders }
+    );
+  }
+
   checkUpdate(): Observable<UpdateCheckResponse> {
     return this.http.get<UpdateCheckResponse>('/api/system/update/check');
   }

@@ -7,6 +7,7 @@ import logging
 import threading
 import time
 import subprocess
+import signal
 from datetime import datetime, timezone
 from pathlib import Path
 from flask import Flask, jsonify, request
@@ -55,6 +56,7 @@ CONFIG = {
     "dry_run": env_bool("POWER_DRY_RUN", IS_TERMUX), 
     "allow_reboot": env_bool("POWER_ALLOW_REBOOT", not IS_TERMUX),
     "allow_shutdown": env_bool("POWER_ALLOW_SHUTDOWN", not IS_TERMUX),
+    "allow_stopmedia": env_bool("POWER_ALLOW_STOPMEDIA", IS_TERMUX), # <-- НОВОЕ
     "host": os.getenv("POWER_HOST", "127.0.0.1"),
     "port": env_int("POWER_PORT", 8095),
     "delay_seconds": max(env_float("POWER_DELAY_SECONDS", 2.0), 0.5),
@@ -173,6 +175,26 @@ def run_action(action: str) -> None:
     finally:
         clear_action()
 
+# <-- НОВАЯ ФУНКЦИЯ ДЛЯ ОСТАНОВКИ МЕДИА -->
+def run_stopmedia() -> None:
+    time.sleep(CONFIG["delay_seconds"]) # Даём время на отправку HTTP-ответа клиенту
+    log.info("Executing STOPMEDIA sequence...")
+    
+    try:
+        # 1. Останавливаем сторонние сервисы
+        subprocess.run(["pkill", "-TERM", "qbittorrent-nox"], capture_output=True)
+        subprocess.run(["nginx", "-s", "quit"], capture_output=True)
+        subprocess.run(["pkill", "-TERM", "rclone"], capture_output=True)
+        subprocess.run(["pkill", "-f", "tv_app.py"], capture_output=True)
+        
+        # 2. Останавливаем сами себя (этот скрипт)
+        log.info("Stopping system API itself...")
+        os.kill(os.getpid(), signal.SIGTERM)
+    except Exception as e:
+        log.exception("Error during stopmedia sequence: %s", e)
+    finally:
+        clear_action()
+
 # ==========================================
 # 8. ЛОГИКА ОБНОВЛЕНИЙ
 # ==========================================
@@ -262,7 +284,11 @@ def status():
         "env": ENV_TYPE,
         "enabled": CONFIG["enabled"],
         "dryRun": CONFIG["dry_run"],
-        "actions": {"reboot": CONFIG["allow_reboot"], "shutdown": CONFIG["allow_shutdown"]},
+        "actions": {
+            "reboot": CONFIG["allow_reboot"], 
+            "shutdown": CONFIG["allow_shutdown"],
+            "stopmedia": CONFIG["allow_stopmedia"]
+        },
         "actionInProgress": action_in_progress(),
         "currentAction": state["action"] if action_in_progress() else None,
         "time": datetime.now(timezone.utc).isoformat(),
@@ -319,19 +345,39 @@ def handle_action(action: str):
         return jsonify({"accepted": False, "error": "reboot disabled"}), 403
     if action == "shutdown" and not CONFIG["allow_shutdown"]:
         return jsonify({"accepted": False, "error": "shutdown disabled"}), 403
+    if action == "stopmedia" and not CONFIG["allow_stopmedia"]:
+        return jsonify({"accepted": False, "error": "stopmedia disabled"}), 403
+        
     if CONFIG["require_action_header"] and request.headers.get("X-System-Action") != "true":
         return jsonify({"accepted": False, "error": "missing required header X-System-Action: true"}), 400
     if not try_set_action(action):
         return jsonify({"accepted": False, "error": "action already in progress"}), 409
 
-    threading.Thread(target=run_action, args=(action,), daemon=True).start()
-    return jsonify({"accepted": True, "action": action, "dryRun": CONFIG["dry_run"], "executeInSeconds": CONFIG["delay_seconds"]}), 202
+    # Запускаем выполнение в отдельном потоке
+    if action == "stopmedia":
+        threading.Thread(target=run_stopmedia, daemon=True).start()
+    else:
+        threading.Thread(target=run_action, args=(action,), daemon=True).start()
+
+    # ВАЖНО: Для stopmedia dry_run всегда False, так как это штатная и безопасная операция для Termux.
+    # Для reboot/shutdown оставляем значение из конфига (защита от выполнения без root).
+    is_dry_run = False if action == "stopmedia" else CONFIG["dry_run"]
+
+    return jsonify({
+        "accepted": True, 
+        "action": action, 
+        "dryRun": is_dry_run, 
+        "executeInSeconds": CONFIG["delay_seconds"]
+    }), 202
 
 @app.post("/api/system/actions/reboot")
 def reboot(): return handle_action("reboot")
 
 @app.post("/api/system/actions/shutdown")
 def shutdown(): return handle_action("shutdown")
+
+@app.post("/api/system/actions/stopmedia")
+def stopmedia(): return handle_action("stopmedia")
 
 if __name__ == "__main__":
     log.info("Starting system-api | Env: %s | Host: %s | Port: %s | DryRun: %s | WebRoot: %s", 

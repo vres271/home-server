@@ -1,7 +1,6 @@
 import { ChangeDetectionStrategy, Component, OnInit, inject, signal, OnDestroy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ButtonModule } from 'primeng/button';
-import { CardModule } from 'primeng/card';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
 import { ToastModule } from 'primeng/toast';
 import { ProgressSpinnerModule } from 'primeng/progressspinner';
@@ -9,6 +8,7 @@ import { ConfirmationService, MessageService } from 'primeng/api';
 import { Subject, takeUntil, timer } from 'rxjs';
 import { SystemService } from '../../../core/services/system.service';
 import { SystemStatus } from '../../../core/models/system.model';
+import { DividerModule } from 'primeng/divider';
 
 @Component({
   selector: 'app-system-power-control',
@@ -16,10 +16,10 @@ import { SystemStatus } from '../../../core/models/system.model';
   imports: [
     CommonModule,
     ButtonModule,
-    CardModule,
     ConfirmDialogModule,
     ToastModule,
-    ProgressSpinnerModule
+    ProgressSpinnerModule,
+    DividerModule
   ],
   providers: [ConfirmationService, MessageService],
   templateUrl: './system-power-control.component.html',
@@ -35,7 +35,7 @@ export class SystemPowerControlComponent implements OnInit, OnDestroy {
   readonly status = signal<SystemStatus | null>(null);
   readonly loading = signal<boolean>(false);
   readonly actionInProgress = signal<boolean>(false);
-  readonly waitingAction = signal<'reboot' | 'shutdown' | null>(null);
+  readonly waitingAction = signal<'reboot' | 'shutdown' | 'stopmedia' | null>(null); // <-- ДОБАВИТЬ 'stopmedia'
   readonly serverOnline = signal<boolean>(true);
 
   private pollInterval = 3000;
@@ -92,26 +92,53 @@ export class SystemPowerControlComponent implements OnInit, OnDestroy {
     });
   }
 
-  private executeAction(action: 'reboot' | 'shutdown'): void {
+  confirmStopmedia(): void {
+    this.confirmationService.confirm({
+      message: 'Все медиа-сервисы (qbittorrent, rclone, nginx, API) будут остановлены. Это безопасно закроет фоновые процессы Termux. Продолжить?',
+      header: 'Остановка сервисов',
+      icon: 'pi pi-stop-circle',
+      acceptLabel: 'Остановить',
+      rejectLabel: 'Отмена',
+      acceptButtonStyleClass: 'p-button-warn',
+      accept: () => this.executeAction('stopmedia')
+    });
+  }
+
+  private executeAction(action: 'reboot' | 'shutdown' | 'stopmedia'): void {
     this.actionInProgress.set(true);
 
     const request$ = action === 'reboot'
       ? this.systemService.reboot()
-      : this.systemService.shutdown();
+      : action === 'shutdown'
+      ? this.systemService.shutdown()
+      : this.systemService.stopmedia();
 
     request$.subscribe({
       next: (response) => {
         if (response.accepted) {
+          let detailMsg = response.dryRun
+            ? 'Dry-run: команда принята, но не выполнена'
+            : 'Команда принята';
+
+          if (action === 'stopmedia' && !response.dryRun) {
+            detailMsg = 'Сервисы останавливаются. Теперь можно закрыть Termux.';
+          }
+
           this.messageService.add({
             severity: 'success',
-            summary: action === 'reboot' ? 'Перезагрузка' : 'Выключение',
-            detail: response.dryRun
-              ? 'Dry-run: команда принята, но не выполнена'
-              : 'Команда принята'
+            summary: action === 'reboot' ? 'Перезагрузка' : action === 'shutdown' ? 'Выключение' : 'Остановка',
+            detail: detailMsg
           });
 
           if (!response.dryRun) {
-            this.startWaitingForServer(action);
+            if (action === 'stopmedia') {
+              // Для stopmedia не ждем возврата сервера, просто показываем статус
+              this.waitingAction.set('stopmedia');
+              this.serverOnline.set(false);
+              this.actionInProgress.set(false);
+            } else {
+              this.startWaitingForServer(action);
+            }
           } else {
             this.actionInProgress.set(false);
             this.loadStatus();
@@ -151,12 +178,10 @@ export class SystemPowerControlComponent implements OnInit, OnDestroy {
     }
 
     let attempts = 0;
-
     timer(this.pollInterval, this.pollInterval)
       .pipe(takeUntil(this.destroy$))
       .subscribe(() => {
         attempts++;
-
         this.systemService.getHealth().subscribe({
           next: () => {
             this.waitingAction.set(null);
@@ -188,11 +213,9 @@ export class SystemPowerControlComponent implements OnInit, OnDestroy {
 
   formatUptime(seconds: number | null): string {
     if (seconds === null) return 'неизвестно';
-
     const days = Math.floor(seconds / 86400);
     const hours = Math.floor((seconds % 86400) / 3600);
     const minutes = Math.floor((seconds % 3600) / 60);
-
     if (days > 0) return `${days}д ${hours}ч ${minutes}м`;
     if (hours > 0) return `${hours}ч ${minutes}м`;
     return `${minutes}м`;
@@ -209,5 +232,4 @@ export class SystemPowerControlComponent implements OnInit, OnDestroy {
     if (temp >= 50) return 'temp-warning';
     return 'temp-normal';
   }  
-
 }
