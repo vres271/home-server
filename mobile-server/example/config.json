@@ -1,7 +1,7 @@
 {
   "production": false,
   "jackett": {
-    "apiUrl": "/api/jackett",
+    "apiUrl": "/api/search",
     "apiKey": "ВАШ_API_KEY_ИЗ_НАСТРОЕК_JACKETT"
   },
   "qbittorrent": {
@@ -15,8 +15,8 @@
     "firstLastPiecePrio": true
   },
   "tmdb": {
-    "baseUrl": "/tmdb",
-    "imagesBaseUrl": "/tmdb-images",
+    "baseUrl": "/api/content",
+    "imagesBaseUrl": "/api/assets",
     "apiKey": "ВАШ_КОРОТКИЙ_API_KEY_ИЗ_TMDB",
     "defaultLanguage": "ru-RU",
     "defaultPosterSize": "w342",
