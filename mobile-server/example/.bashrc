@@ -12,4 +12,7 @@ pgrep -f "system_app.py" >/dev/null || nohup /data/data/com.termux/files/home/te
 # Автозапуск TV API (ADB управление)
 pgrep -f "termux-tv-api/tv_app.py" >/dev/null || nohup /data/data/com.termux/files/home/termux-tv-api/.venv/bin/python /data/data/com.termux/files/home/termux-tv-api/tv_app.py >/dev/null 2>&1 &
 
-alias stopmedia="pkill -TERM qbittorrent-nox; nginx -s quit 2>/dev/null; pkill -TERM rclone; pkill -f 'system_app.py'; pkill -f 'tv_app.py'; sleep 2; pgrep -a 'rclone|qbittorrent|nginx|system_app|tv_app' && echo '⚠️ Что-то ещё завершается, подождите...' || echo '✅ Все службы чисто остановлены, Termux можно закрывать'"
+# Автозапуск Battery API
+pgrep -f "termux-battery-api/battery_app.py" >/dev/null || nohup /data/data/com.termux/files/home/termux-battery-api/.venv/bin/python /data/data/com.termux/files/home/termux-battery-api/battery_app.py >/dev/null 2>&1 &
+
+alias stopmedia="pkill -TERM qbittorrent-nox; nginx -s quit 2>/dev/null; pkill -TERM rclone; pkill -f 'system_app.py'; pkill -f 'tv_app.py'; pkill -f 'battery_app.py'; sleep 2; pgrep -a 'rclone|qbittorrent|nginx|system_app|tv_app' && echo '⚠️ Что-то ещё завершается, подождите...' || echo '✅ Все службы чисто остановлены, Termux можно закрывать'"

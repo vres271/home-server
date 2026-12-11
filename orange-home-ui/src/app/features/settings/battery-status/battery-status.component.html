@@ -1,0 +1,76 @@
+<div class="battery-header">
+  <h3 class="m-0">Состояние аккумулятора</h3>
+  <p-button
+    icon="pi pi-sync"
+    severity="secondary"
+    [text]="true"
+    [rounded]="true"
+    [loading]="loading()"
+    (onClick)="loadStatus()"
+    title="Обновить данные"
+  ></p-button>
+</div>
+
+<p-toast />
+
+@if (loading()) {
+  <div class="battery-loading">
+    <p-progressSpinner styleClass="w-2rem h-2rem" />
+    <span>Загрузка данных...</span>
+  </div>
+} @else {
+  @if (status(); as s) {
+    @if (s.error) {
+      <p class="text-red-500">{{ s.error }}</p>
+    } @else {
+      <p-card>
+        <div class="battery-main-info">
+          <i [class]="getBatteryIcon() + ' battery-icon'"></i>
+          <div class="battery-percentage">
+            <span class="value">{{ s.percentage }}%</span>
+            <span class="label">{{ s.status === 'CHARGING' ? 'Заряжается' : (s.status === 'FULL' ? 'Полный' : 'Разряжается') }}</span>
+          </div>
+          <p-tag [value]="s.health" [severity]="getHealthSeverity(s.health)" />
+        </div>
+
+        <p-divider />
+
+        <div class="battery-details-grid">
+          <div class="detail-item">
+            <span class="label">Подключение</span>
+            <span class="value">{{ s.plugged === 'UNPLUGGED' ? 'Отключено' : s.plugged }}</span>
+          </div>
+          <div class="detail-item">
+            <span class="label">Температура</span>
+            <span class="value" [ngClass]="{'temp-danger': s.temperature >= 40, 'temp-warning': s.temperature >= 35 && s.temperature < 40}">
+              {{ formatTemp(s.temperature) }}
+            </span>
+          </div>
+          <div class="detail-item">
+            <span class="label">Ток</span>
+            <span class="value">{{ formatCurrent(s.current) }}</span>
+          </div>
+          <div class="detail-item">
+            <span class="label">Напряжение</span>
+            <span class="value">{{ formatVoltage(s.voltage) }}</span>
+          </div>
+          <div class="detail-item">
+            <span class="label">Циклов заряда</span>
+            <span class="value">{{ s.cycle }}</span>
+          </div>
+          <div class="detail-item">
+            <span class="label">Тип</span>
+            <span class="value">{{ s.technology }}</span>
+          </div>
+        </div>
+
+        <div class="battery-timestamp">
+          Обновлено: {{ s.timestamp | date:'dd.MM.yyyy HH:mm:ss' }}
+        </div>
+      </p-card>
+    }
+  } @else {
+    <p>Не удалось загрузить данные о батарее.</p>
+    <button pButton type="button" label="Повторить" icon="pi pi-refresh" (click)="loadStatus()"></button>
+  }
+}

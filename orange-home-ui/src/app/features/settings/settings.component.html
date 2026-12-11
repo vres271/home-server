@@ -1,6 +1,29 @@
 <div class="settings-page">
     <h2 class="mt-1 mb-3">Система</h2>
-    <app-system-power-control />
+
+    @if (activeView() === 'power') {
+        <!-- Режим управления питанием -->
+        <app-system-power-control />
+
+        <p-button
+            label="Состояние батареи"
+            styleClass="w-full mt-3" 
+            severity="secondary" 
+            icon="pi pi-battery-full"
+            (onClick)="showBattery()">
+        </p-button>
+    } @else {
+        <!-- Режим просмотра батареи -->
+        <app-battery-status />
+
+        <p-button
+            label="Назад к управлению питанием"
+            styleClass="w-full mt-3" 
+            severity="secondary" 
+            icon="pi pi-arrow-left"
+            (onClick)="showPower()">
+        </p-button>
+    }
 
     <h2 class="mt-4 mb-3">Телевизор</h2>
     <app-tv-discovery />
@@ -51,6 +74,5 @@
     }
 </div>
 
-<!-- КРИТИЧЕСКИ ВАЖНО: Эти теги должны быть в шаблоне для работы диалогов и тостов -->
 <p-confirmDialog [style]="{'max-width': '450px'}" />
 <p-toast position="bottom-right" />
