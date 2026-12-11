@@ -20,6 +20,7 @@ import { FilterService } from '../../../core/services/filter.service';
 import { TmdbSearchComponent } from './tmdb-search/tmdb-search.component';
 import { FilterPanelComponent } from './filter-panel/filter-panel.component';
 import { PendingDownloadService } from '../../../core/services/pending-download.service';
+import { ConfigService } from '../../../core/services/config.service';
 
 @Component({
   selector: 'app-torrent-search',
@@ -56,6 +57,8 @@ export class SearchComponent {
   private messageService = inject(MessageService);
   private pendingService = inject(PendingDownloadService);  
   private cdr = inject(ChangeDetectorRef);
+  private readonly config = inject(ConfigService);
+  private readonly settings = this.config.settings;
 
   selectedMedia: TmdbSearchResult | null = null;
   showDirectSearch = false;
@@ -357,7 +360,7 @@ switchToDirectSearch() {
 
     if (result.Link && !result.Link.startsWith('magnet:')) {
       const port = window.location.port ? `:${window.location.port}` : '';
-      torrentUrl = result.Link.replace(/^https?:\/\/[^/]+(\/dl\/.*)$/i, `http://127.0.0.1${port}/api/jackett$1`);
+      torrentUrl = result.Link.replace(/^https?:\/\/[^/]+(\/dl\/.*)$/i, `http://127.0.0.1${port}${this.settings.jackett.apiUrl}$1`);
     }
 
     this.qbService.addTorrent(torrentUrl, isSeries, category).subscribe({
