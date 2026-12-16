@@ -135,13 +135,26 @@ def build_media_url(file_input: str, target: str) -> str:
         share_name = CONFIG["smb_share_name"].strip("/")
         return f"smb://{host_ip}/{share_name}/{quote(rel_path, safe='/')}"
 
-def get_local_subnet(default_target: str) -> str:
-    ip_part = default_target.split(":")[0]
+def get_local_subnet(default_target: str = "") -> str:
     try:
+        # 1. Пытаемся вычислить подсеть из переданного целевого IP
+        ip_part = default_target.split(":")[0]
         network = ipaddress.IPv4Network(f"{ip_part}/24", strict=False)
         return str(network)
     except Exception:
-        return "192.168.0.0/24"
+        try:
+            # 2. Если не вышло, определяем локальный IP самого смартфона
+            # (хак с подключением к внешнему IP, который не устанавливает реальное соединение)
+            s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            s.connect(("8.8.8.8", 80))
+            local_ip = s.getsockname()[0]
+            s.close()
+            
+            network = ipaddress.IPv4Network(f"{local_ip}/24", strict=False)
+            return str(network)
+        except Exception:
+            # 3. Самый крайний случай (fallback)
+            return "192.168.1.0/24" # Более актуальный дефолт для современных роутеров
 
 def scan_network_for_adb(subnet: str, port: int = 5555, timeout: float = 0.5) -> list:
     network = ipaddress.IPv4Network(subnet, strict=False)
