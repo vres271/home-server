@@ -55,10 +55,10 @@ export class AdvancedSearchComponent implements OnInit, OnDestroy {
   query = '';
   selectedGenreIds: number[] = [];
   currentYear = new Date().getFullYear();
-  yearFrom: number | null = null;
-  yearTo: number | null = null;
+  yearFrom: number | null = this.currentYear - 1;
+  yearTo: number | null = this.currentYear;
   minRating: number | null = null;
-  selectedCountryCode: string | null = null;
+  selectedCountryCode: string | null = 'US';
   selectedPersonId: number | null = null;
   selectedPersonName: string | null = null;
   sortBy: DiscoverSortBy = 'popularity.desc';
