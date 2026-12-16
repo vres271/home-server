@@ -1,5 +1,5 @@
-<div class="power-header">
-  <h3 class="m-0">Управление питанием</h3>
+<div class="power-header flex justify-content-between align-items-center mb-3">
+  <h3 class="m-0 text-xl font-semibold">Управление питанием</h3>
   <p-button
     icon="pi pi-sync"
     severity="secondary"
@@ -8,63 +8,68 @@
     [loading]="loading()"
     [disabled]="loading() || waitingAction() !== null"
     (onClick)="loadStatus()"
-    title="Обновить статус"
+    pTooltip="Обновить статус"
+    tooltipPosition="left"
   ></p-button>
 </div>
+
 @if (loading()) {
-  <div class="power-loading">
+  <div class="power-loading flex align-items-center gap-2 p-3">
     <p-progressSpinner styleClass="w-2rem h-2rem" />
-    <span>Загрузка статуса...</span>
+    <span>Загрузка статуса системы...</span>
   </div>
 } @else {
   @if (status(); as s) {
-    <div class="power-info">
-      <div class="power-info-row">
-        <span>Сервис:</span>
-        <strong>{{ s.enabled ? 'активен' : 'отключен' }}</strong>
+    <div class="power-info surface-card p-3 border-round mb-3">
+      <div class="flex flex-column gap-2">
+        <div class="flex justify-content-between">
+          <span class="text-500">Окружение:</span>
+          <strong>{{ s.environment.isTermux ? 'Android (Termux)' : 'Linux (Orange Pi)' }}</strong>
+        </div>
+        
+        <div class="flex justify-content-between">
+          <span class="text-500">Статус сервиса:</span>
+          <strong [class.text-green-500]="s.enabled" [class.text-red-500]="!s.enabled">
+            {{ s.enabled ? 'Активен' : 'Отключен' }}
+          </strong>
+        </div>
+
+        <div class="flex justify-content-between">
+          <span class="text-500">Uptime:</span>
+          <strong>{{ formatUptime(s.uptimeSeconds) }}</strong>
+        </div>
+
+        <div class="flex justify-content-between">
+          <span class="text-500">Температура CPU:</span>
+          <strong [ngClass]="tempClass(s.cpuTempCelsius)">
+            {{ formatTemp(s.cpuTempCelsius) }}
+          </strong>
+        </div>        
       </div>
-
-      <div class="power-info-row">
-        <span>Dry-run:</span>
-        <strong [class.dry-run-active]="s.dryRun">{{ s.dryRun ? 'включен' : 'выключен' }}</strong>
-      </div>
-
-      <div class="power-info-row">
-        <span>Uptime:</span>
-        <strong>{{ formatUptime(s.uptimeSeconds) }}</strong>
-      </div>
-
-      <div class="power-info-row">
-        <span>Температура CPU:</span>
-        <strong [ngClass]="tempClass(s.cpuTempCelsius)">
-          {{ formatTemp(s.cpuTempCelsius) }}
-        </strong>
-      </div>        
-
     </div>
 
     @if (waitingAction(); as action) {
-      <div class="power-waiting">
+      <div class="power-waiting surface-card p-3 border-round flex align-items-center gap-2 mb-3">
         <p-progressSpinner styleClass="w-2rem h-2rem" />
         @if (action === 'reboot') {
-          <span>Сервер перезагружается. Ожидание...</span>
+          <span>Сервер перезагружается. Ожидание восстановления связи...</span>
         } @else if (action === 'shutdown') {
           <span>Сервер выключается...</span>
         } @else {
-          <span>Сервисы останавливаются. Теперь можно закрыть Termux.</span>
+          <span>Сервисы останавливаются. Теперь можно безопасно закрыть Termux.</span>
         }
       </div>
     } @else {
-      <div class="flex flex-column gap-2">
-        <!-- Кнопка остановки медиа (только для Termux) -->
-        @if (s.actions.stopmedia) {
+      <div class="flex flex-column gap-3">
+        <!-- Кнопка остановки медиа (отображается только если разрешена возможностями) -->
+        @if (s.capabilities.stopmedia) {
           <p-button 
             icon="pi pi-stop-circle" 
             styleClass="w-full"
             severity="warn" 
             (onClick)="confirmStopmedia()"
             [disabled]="!s.enabled || actionInProgress()"
-            label="Остановить медиа (Termux)">
+            label="Остановить медиа-сервисы">
           </p-button>
           <p-divider />
         }
@@ -75,7 +80,7 @@
             styleClass="w-full"
             severity="secondary" 
             (onClick)="confirmReboot()"
-            [disabled]="!s.enabled || !s.actions.reboot || actionInProgress()"
+            [disabled]="!s.enabled || !s.capabilities.reboot || actionInProgress()"
             label="Перезагрузка">
           </p-button>
           
@@ -84,18 +89,25 @@
             styleClass="w-full"
             severity="danger" 
             (onClick)="confirmShutdown()"
-            [disabled]="!s.enabled || !s.actions.shutdown || actionInProgress()"
+            [disabled]="!s.enabled || !s.capabilities.shutdown || actionInProgress()"
             label="Выключение">
           </p-button>
         </div>
+        
+        @if (!s.capabilities.reboot && !s.capabilities.shutdown && !s.capabilities.stopmedia) {
+          <p class="text-center text-500 text-sm m-0">
+            Управление питанием ограничено в текущем окружении.
+          </p>
+        }
       </div>
     }
   } @else {
-    <p>Не удалось загрузить статус системы.</p>
-    <button pButton type="button" label="Повторить" icon="pi pi-refresh" (click)="loadStatus()"></button>
+    <div class="text-center p-4">
+      <p class="text-red-500 mb-3">Не удалось загрузить статус системы.</p>
+      <p-button label="Повторить" icon="pi pi-refresh" (onClick)="loadStatus()" />
+    </div>
   }
 }
 
-
-<p-confirmDialog [style]="{'max-width': '90%'}"/>
+<p-confirmDialog [style]="{'max-width': '90vw'}" />
 <p-toast />

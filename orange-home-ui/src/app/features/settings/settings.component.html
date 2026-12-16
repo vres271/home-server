@@ -1,28 +1,24 @@
 <div class="settings-page">
     <h2 class="mt-1 mb-3">Система</h2>
 
-    @if (activeView() === 'power') {
-        <!-- Режим управления питанием -->
-        <app-system-power-control />
+    <!-- Показываем всегда -->
+    <app-system-power-control />
 
-        <p-button
-            label="Состояние батареи"
-            styleClass="w-full mt-3" 
-            severity="secondary" 
-            icon="pi pi-battery-full"
-            (onClick)="showBattery()">
-        </p-button>
-    } @else {
-        <!-- Режим просмотра батареи -->
-        <app-battery-status />
-
-        <p-button
-            label="Назад к управлению питанием"
-            styleClass="w-full mt-3" 
-            severity="secondary" 
-            icon="pi pi-arrow-left"
-            (onClick)="showPower()">
-        </p-button>
+    <!-- Показываем только если мы под Termux -->
+    @if (status()?.environment?.isTermux) {
+        <h2 class="mt-4 mb-3">Батарея</h2>
+        
+        @if (!showBattery()) {
+            <p-button
+                label="Состояние батареи"
+                styleClass="w-full mt-3" 
+                severity="secondary" 
+                icon="pi pi-battery-full"
+                (onClick)="showBattery.set(true)">
+            </p-button>
+        } @else {
+            <app-battery-status />
+        }
     }
 
     <h2 class="mt-4 mb-3">Телевизор</h2>
@@ -31,42 +27,59 @@
     <h2 class="mt-3 mb-3">О приложении</h2>
     
     @if (versionInfo(); as v) {
-        <div class="flex flex-column gap-3 mb-3">
-            <div class="flex align-items-center gap-2">
-                <span class="font-semibold text-500 w-8rem">Версия:</span>
-                <span class="text-900">{{ v.version }}</span>
-            </div>
-            <div class="flex align-items-center gap-2">
-                <span class="font-semibold text-500 w-8rem">Коммит:</span>
-                <span class="text-900 font-family-monospace bg-surface-100 border-round px-2 py-1 text-sm">
-                    {{ v.commitHash }}
-                </span>
-            </div>
-            <div class="flex align-items-center gap-2">
-                <span class="font-semibold text-500 w-8rem">Дата сборки:</span>
-                <span class="text-900">{{ v.buildDate | date:'dd.MM.yyyy HH:mm' }}</span>
-            </div>
-            
-            <!-- Блок проверки и установки обновлений -->
-            <div class="flex align-items-center gap-2 mt-2 pt-3 border-surface-200">
-                @if (installingUpdate()) {
-                    <p-progressSpinner styleClass="w-2rem h-2rem" />
-                    <span class="text-600">
-                        @if (updateStatus(); as s) {
-                            {{ s.message || 'Установка обновления...' }}
-                        } @else {
-                            Установка обновления...
-                        }
+        <div class="surface-card p-3 border-round mb-3">
+            <div class="flex flex-column gap-3">
+                <div class="flex align-items-center gap-2">
+                    <span class="font-semibold text-500 w-8rem">Версия:</span>
+                    <span class="text-900">{{ v.version }}</span>
+                </div>
+                <div class="flex align-items-center gap-2">
+                    <span class="font-semibold text-500 w-8rem">Коммит:</span>
+                    <span class="text-900 font-family-monospace bg-surface-100 border-round px-2 py-1 text-sm">
+                        {{ v.commitHash }}
                     </span>
-                } @else {
-                    <p-button
-                        icon="pi pi-refresh"
-                        label="Проверить обновления"
-                        styleClass="p-button-outlined"
-                        [loading]="checkingUpdate()"
-                        (onClick)="checkForUpdates()">
-                    </p-button>
-                }
+                </div>
+                <div class="flex align-items-center gap-2">
+                    <span class="font-semibold text-500 w-8rem">Дата сборки:</span>
+                    <span class="text-900">{{ v.buildDate | date:'dd.MM.yyyy HH:mm' }}</span>
+                </div>
+                
+                <!-- Блок проверки и установки обновлений -->
+                <div class="flex align-items-center gap-2 mt-2 pt-3 border-top-1 border-surface-200">
+                    @if (installingUpdate()) {
+                        <p-progressSpinner styleClass="w-2rem h-2rem" />
+                        <span class="text-600">
+                            @if (updateStatus(); as s) {
+                                {{ s.message || 'Установка обновления...' }}
+                            } @else {
+                                Идет установка обновления...
+                            }
+                        </span>
+                    } @else {
+                        <p-button
+                            icon="pi pi-refresh"
+                            label="Проверить обновления"
+                            styleClass="p-button-outlined"
+                            [loading]="checkingUpdate()"
+                            [disabled]="!status()?.capabilities?.update"
+                            pTooltip="{{ !status()?.capabilities?.update ? 'Обновления отключены в этом окружении' : '' }}"
+                            tooltipPosition="top"
+                            (onClick)="checkForUpdates()">
+                        </p-button>
+                        
+                        @if (updateCheck(); as uc) {
+                            @if (uc.hasUpdate) {
+                                <span class="text-sm text-green-600 font-semibold ml-2">
+                                    Доступна v{{ uc.availableVersion }}
+                                </span>
+                            } @else if (uc.currentVersion) {
+                                <span class="text-sm text-500 ml-2">
+                                    Установлена актуальная версия
+                                </span>
+                            }
+                        }
+                    }
+                </div>
             </div>
         </div>
     } @else {

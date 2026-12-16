@@ -11,38 +11,37 @@ import { Subject, timer } from 'rxjs';
 import { takeUntil } from 'rxjs/operators';
 
 // PrimeNG
-import { CardModule } from 'primeng/card';
 import { ButtonModule } from 'primeng/button';
 import { ProgressSpinnerModule } from 'primeng/progressspinner';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
 import { ToastModule } from 'primeng/toast';
+import { TooltipModule } from 'primeng/tooltip';
 import { ConfirmationService, MessageService } from 'primeng/api';
 
-// Ваши сервисы и модели
+// Сервисы и модели
 import { SystemService } from '../../core/services/system.service';
-import { SystemStatus, UpdateCheckResponse, UpdateStatusResponse } from '../../core/models/system.model';
+import { UpdateCheckResponse, UpdateStatusResponse } from '../../core/models/system.model';
 import { VersionService, VersionInfo } from '../../core/services/version.service';
 
-// Ваши компоненты
+// Компоненты
 import { SystemPowerControlComponent } from './system-power-control/system-power-control.component';
 import { TvDiscoveryComponent } from './tv-discovery/tv-discovery.component';
-
 import { BatteryStatusComponent } from './battery-status/battery-status.component';
 
 @Component({
   selector: 'app-settings',
   standalone: true,
   imports: [
-    CardModule,
     ButtonModule,
     ProgressSpinnerModule,
     ConfirmDialogModule,
     ToastModule,
+    TooltipModule,
     DatePipe,
     SystemPowerControlComponent,
     TvDiscoveryComponent,
     BatteryStatusComponent,
-],
+  ],
   providers: [
     ConfirmationService, 
     MessageService
@@ -56,12 +55,15 @@ export class SettingsComponent implements OnInit, OnDestroy {
   private readonly versionService = inject(VersionService);
   private readonly messageService = inject(MessageService);
   private readonly confirmationService = inject(ConfirmationService);
+  
   private readonly destroy$ = new Subject<void>();
+  private readonly stopUpdatePolling$ = new Subject<void>();
 
-
-  readonly activeView = signal<'power' | 'battery'>('power');  
-  readonly status = signal<SystemStatus | null>(null);
+  readonly status = signal<any>(null);
   readonly versionInfo = signal<VersionInfo | null>(this.versionService.getVersion());
+  
+  // Флаг для отображения блока батареи
+  readonly showBattery = signal<boolean>(false);
 
   // Сигналы для управления обновлениями
   readonly updateCheck = signal<UpdateCheckResponse | null>(null);
@@ -77,16 +79,10 @@ export class SettingsComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.stopUpdatePolling$.next();
+    this.stopUpdatePolling$.complete();
     this.destroy$.next();
     this.destroy$.complete();
-  }
-
-  showBattery(): void {
-    this.activeView.set('battery');
-  }
-
-  showPower(): void {
-    this.activeView.set('power');
   }
 
   // --- ЛОГИКА ОБНОВЛЕНИЙ ---
@@ -97,6 +93,7 @@ export class SettingsComponent implements OnInit, OnDestroy {
       next: (response) => {
         this.updateCheck.set(response);
         this.checkingUpdate.set(false);
+        
         if (response.hasUpdate) {
           this.confirmUpdate(response);
         } else {
@@ -123,7 +120,7 @@ export class SettingsComponent implements OnInit, OnDestroy {
   private confirmUpdate(response: UpdateCheckResponse): void {
     this.confirmationService.confirm({
       message: `Доступна новая версия v${response.availableVersion} (текущая: v${response.currentVersion}). Установить?`,
-      header: 'Обновление',
+      header: 'Обновление системы',
       icon: 'pi pi-download',
       acceptLabel: 'Установить',
       rejectLabel: 'Отмена',
@@ -139,16 +136,16 @@ export class SettingsComponent implements OnInit, OnDestroy {
         if (installResponse.accepted) {
           if (installResponse.dryRun) {
             this.messageService.add({
-              severity: 'info',
-              summary: 'Dry-run',
-              detail: `Обновление до v${installResponse.newVersion} (dry-run)`
+              severity: 'warn',
+              summary: 'Режим отладки (Dry-Run)',
+              detail: `Имитация обновления до v${installResponse.newVersion}. Реальная установка не производилась.`
             });
             this.installingUpdate.set(false);
           } else {
             this.messageService.add({
               severity: 'info',
               summary: 'Обновление',
-              detail: `Установка v${installResponse.newVersion} запущена...`
+              detail: `Установка v${installResponse.newVersion} запущена в фоновом режиме...`
             });
             this.startUpdatePolling();
           }
@@ -166,36 +163,41 @@ export class SettingsComponent implements OnInit, OnDestroy {
         this.messageService.add({
           severity: 'error',
           summary: 'Ошибка',
-          detail: 'Не удалось начать обновление'
+          detail: 'Не удалось отправить запрос на обновление'
         });
       }
     });
   }
 
   private startUpdatePolling(): void {
+    this.stopUpdatePolling$.next(); 
+    
     timer(1000, 1500)
-      .pipe(takeUntil(this.destroy$))
+      .pipe(
+        takeUntil(this.stopUpdatePolling$),
+        takeUntil(this.destroy$)
+      )
       .subscribe(() => {
         this.systemService.getUpdateStatus().subscribe({
           next: (status) => {
             this.updateStatus.set(status);
             
             if (status.status === 'success') {
+              this.stopUpdatePolling$.next();
               this.installingUpdate.set(false);
-              this.destroy$.next(); // Остановить polling
               this.messageService.add({
                 severity: 'success',
                 summary: 'Обновление завершено',
-                detail: `Установлена версия v${status.availableVersion}. Перезагрузите страницу.`,
+                detail: `Установлена версия v${status.availableVersion}. Перезагрузите страницу (Ctrl+F5).`,
                 life: 10000
               });
             } else if (status.status === 'error') {
+              this.stopUpdatePolling$.next();
               this.installingUpdate.set(false);
-              this.destroy$.next();
               this.messageService.add({
                 severity: 'error',
                 summary: 'Ошибка обновления',
-                detail: status.message
+                detail: status.message || 'Неизвестная ошибка при установке'
               });
             }
           }

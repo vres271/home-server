@@ -203,7 +203,7 @@ export class TvDiscoveryComponent implements OnInit {
         this.savingPlayer.set(false);
         if (response.ok) {
           this.applySettingsResponse(response);
-          this.toast('success', 'Плеер выбран', this.PLAYER_META[player]?.label ?? player);
+          // this.toast('success', 'Плеер выбран', this.PLAYER_META[player]?.label ?? player);
         } else {
           this.rollback(previous, previousTarget);
           this.toast('error', 'Ошибка', response.error || 'Не удалось сохранить плеер');

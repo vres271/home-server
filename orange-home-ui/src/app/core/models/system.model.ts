@@ -1,11 +1,19 @@
+export interface SystemEnvironment {
+  type: 'termux' | 'linux';
+  isTermux: boolean;
+}
+
+export interface SystemCapabilities {
+  reboot: boolean;
+  shutdown: boolean;
+  stopmedia: boolean;
+  update: boolean;
+}
+
 export interface SystemStatus {
+  environment: SystemEnvironment;
+  capabilities: SystemCapabilities;
   enabled: boolean;
-  dryRun: boolean;
-  actions: {
-    reboot: boolean;
-    shutdown: boolean;
-    stopmedia: boolean;
-  };
   actionInProgress: boolean;
   currentAction: 'reboot' | 'shutdown' | 'stopmedia' | null;
   time: string;
@@ -20,8 +28,8 @@ export interface SystemHealth {
 
 export interface SystemActionResponse {
   accepted: boolean;
-  action: 'reboot' | 'shutdown';
-  dryRun: boolean;
+  action: 'reboot' | 'shutdown' | 'stopmedia';
+  dryRun?: boolean;
   executeInSeconds: number;
   error?: string;
 }

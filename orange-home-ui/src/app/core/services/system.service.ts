@@ -1,25 +1,28 @@
 import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { map, Observable } from 'rxjs';
-import { SystemActionResponse, SystemHealth, SystemStatus, UpdateCheckResponse, UpdateInstallResponse, UpdateStatusResponse } from '../models/system.model';
+import { Observable } from 'rxjs';
+import { 
+  SystemActionResponse, 
+  SystemHealth, 
+  SystemStatus, 
+  UpdateCheckResponse, 
+  UpdateInstallResponse, 
+  UpdateStatusResponse 
+} from '../models/system.model';
 
 @Injectable({
   providedIn: 'root'
 })
 export class SystemService {
   private readonly http = inject(HttpClient);
-
   private readonly baseUrl = '/api/system';
+  
   private readonly actionHeaders = new HttpHeaders({
     'X-System-Action': 'true'
   });
 
   getStatus(): Observable<SystemStatus> {
-    return this.http.get<SystemStatus>(`${this.baseUrl}/status`)
-      // .pipe(map(x => ({
-      //   ...x,
-      //   dryRun: x.dryRun
-      // })));
+    return this.http.get<SystemStatus>(`${this.baseUrl}/status`);
   }
 
   getHealth(): Observable<SystemHealth> {
@@ -58,12 +61,11 @@ export class SystemService {
     return this.http.post<UpdateInstallResponse>(
       '/api/system/update/install',
       {},
-      { headers: { 'X-System-Action': 'true' } }
+      { headers: this.actionHeaders }
     );
   }
 
   getUpdateStatus(): Observable<UpdateStatusResponse> {
     return this.http.get<UpdateStatusResponse>('/api/system/update/status');
   }  
-
 }

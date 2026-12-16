@@ -35,11 +35,11 @@ export class SystemPowerControlComponent implements OnInit, OnDestroy {
   readonly status = signal<SystemStatus | null>(null);
   readonly loading = signal<boolean>(false);
   readonly actionInProgress = signal<boolean>(false);
-  readonly waitingAction = signal<'reboot' | 'shutdown' | 'stopmedia' | null>(null); // <-- ДОБАВИТЬ 'stopmedia'
+  readonly waitingAction = signal<'reboot' | 'shutdown' | 'stopmedia' | null>(null);
   readonly serverOnline = signal<boolean>(true);
 
   private pollInterval = 3000;
-  private maxPollAttempts = 60;
+  private maxPollAttempts = 60; // 3 минуты
 
   ngOnInit(): void {
     this.loadStatus();
@@ -94,7 +94,7 @@ export class SystemPowerControlComponent implements OnInit, OnDestroy {
 
   confirmStopmedia(): void {
     this.confirmationService.confirm({
-      message: 'Все медиа-сервисы (qbittorrent, rclone, nginx, API) будут остановлены. Это безопасно закроет фоновые процессы Termux. Продолжить?',
+      message: 'Все медиа-сервисы (qbittorrent, rclone, nginx, API) будут корректно остановлены. Это безопасный способ закрыть фоновые процессы Termux. Продолжить?',
       header: 'Остановка сервисов',
       icon: 'pi pi-stop-circle',
       acceptLabel: 'Остановить',
@@ -116,48 +116,43 @@ export class SystemPowerControlComponent implements OnInit, OnDestroy {
     request$.subscribe({
       next: (response) => {
         if (response.accepted) {
-          let detailMsg = response.dryRun
-            ? 'Dry-run: команда принята, но не выполнена'
-            : 'Команда принята';
+          let summary = action === 'reboot' ? 'Перезагрузка' : action === 'shutdown' ? 'Выключение' : 'Остановка';
+          let detail = 'Команда принята сервером.';
 
-          if (action === 'stopmedia' && !response.dryRun) {
-            detailMsg = 'Сервисы останавливаются. Теперь можно закрыть Termux.';
+          if (action === 'stopmedia') {
+            detail = 'Сервисы останавливаются. Теперь можно безопасно закрыть Termux.';
+          } else if (response.dryRun) {
+            detail = 'РЕЖИМ ОТЛАДКИ: Команда принята, но реальное выполнение заблокировано (dryRun).';
           }
 
-          this.messageService.add({
-            severity: 'success',
-            summary: action === 'reboot' ? 'Перезагрузка' : action === 'shutdown' ? 'Выключение' : 'Остановка',
-            detail: detailMsg
-          });
+          this.messageService.add({ severity: 'success', summary, detail });
 
-          if (!response.dryRun) {
-            if (action === 'stopmedia') {
-              // Для stopmedia не ждем возврата сервера, просто показываем статус
-              this.waitingAction.set('stopmedia');
-              this.serverOnline.set(false);
-              this.actionInProgress.set(false);
-            } else {
-              this.startWaitingForServer(action);
-            }
-          } else {
+          if (action === 'stopmedia') {
+            this.waitingAction.set('stopmedia');
+            this.serverOnline.set(false);
             this.actionInProgress.set(false);
-            this.loadStatus();
+          } else {
+            this.startWaitingForServer(action);
           }
         } else {
           this.actionInProgress.set(false);
           this.messageService.add({
             severity: 'error',
-            summary: 'Ошибка',
+            summary: 'Отказано',
             detail: response.error || 'Команда не была принята'
           });
         }
       },
-      error: () => {
+      error: (err) => {
         this.actionInProgress.set(false);
+        const errorMsg = err.status === 403 
+          ? 'Действие запрещено в текущем окружении' 
+          : 'Не удалось выполнить запрос';
+          
         this.messageService.add({
           severity: 'error',
           summary: 'Ошибка',
-          detail: 'Не удалось выполнить запрос'
+          detail: errorMsg
         });
       }
     });
@@ -171,7 +166,7 @@ export class SystemPowerControlComponent implements OnInit, OnDestroy {
       this.messageService.add({
         severity: 'warn',
         summary: 'Выключение',
-        detail: 'Сервер выключается. Обновите страницу, когда включите его обратно.'
+        detail: 'Сервер выключается. Обновите страницу вручную, когда включите его снова.'
       });
       this.actionInProgress.set(false);
       return;
@@ -190,10 +185,10 @@ export class SystemPowerControlComponent implements OnInit, OnDestroy {
             this.messageService.add({
               severity: 'success',
               summary: 'Сервер доступен',
-              detail: 'Перезагрузка завершена'
+              detail: 'Перезагрузка успешно завершена'
             });
             this.loadStatus();
-            this.destroy$.next();
+            this.destroy$.next(); // Останавливаем поллинг
           },
           error: () => {
             if (attempts >= this.maxPollAttempts) {
@@ -201,8 +196,8 @@ export class SystemPowerControlComponent implements OnInit, OnDestroy {
               this.actionInProgress.set(false);
               this.messageService.add({
                 severity: 'error',
-                summary: 'Сервер не отвечает',
-                detail: 'Превышено время ожидания после перезагрузки'
+                summary: 'Таймаут',
+                detail: 'Превышено время ожидания ответа от сервера'
               });
               this.destroy$.next();
             }
@@ -228,8 +223,8 @@ export class SystemPowerControlComponent implements OnInit, OnDestroy {
 
   tempClass(temp: number | null): string {
     if (temp === null) return '';
-    if (temp >= 65) return 'temp-danger';
-    if (temp >= 50) return 'temp-warning';
-    return 'temp-normal';
+    if (temp >= 65) return 'text-red-500 font-bold'; // PrimeNG/Tailwind классы
+    if (temp >= 50) return 'text-yellow-500 font-bold';
+    return 'text-green-500';
   }  
 }

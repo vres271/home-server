@@ -14,17 +14,39 @@ from flask import Flask, jsonify, request
 from waitress import serve
 
 # ==========================================
-# 1. АВТО-ДЕТЕКЦИЯ ОКРУЖЕНИЯ
+# 1. АВТО-ДЕТЕКЦИЯ ОКРУЖЕНИЯ И ВОЗМОЖНОСТЕЙ
 # ==========================================
-def detect_environment() -> str:
-    """Определяет, где запущен скрипт: в Termux или в обычном Linux."""
+def detect_environment() -> dict:
+    """
+    Определяет окружение и декларирует возможности системы.
+    Это позволяет UI явно понимать, какие кнопки показывать, без костылей с dryRun.
+    """
     home_dir = os.path.expanduser("~")
-    if "com.termux" in home_dir or os.getenv("TERMUX_VERSION"):
-        return "termux"
-    return "linux"
+    # Проверяем специфичные для Termux/Android переменные и пути
+    is_termux = (
+        "com.termux" in home_dir or 
+        bool(os.getenv("TERMUX_VERSION")) or 
+        bool(os.getenv("ANDROID_ROOT"))
+    )
+    
+    env_type = "termux" if is_termux else "linux"
+    
+    # Декларируем возможности по умолчанию для каждого окружения
+    capabilities = {
+        "reboot": not is_termux,          # Перезагрузка доступна только в обычном Linux
+        "shutdown": not is_termux,        # Выключение доступно только в обычном Linux
+        "stopmedia": True,                # Остановка медиа работает везде (user-space процессы)
+        "update": True                    # Обновление работает везде
+    }
+    
+    return {
+        "type": env_type,
+        "isTermux": is_termux,
+        "capabilities": capabilities
+    }
 
-ENV_TYPE = detect_environment()
-IS_TERMUX = (ENV_TYPE == "termux")
+ENV_INFO = detect_environment()
+IS_TERMUX = ENV_INFO["isTermux"]
 
 # ==========================================
 # 2. УНИВЕРСАЛЬНЫЕ ХЕЛПЕРЫ
@@ -50,13 +72,20 @@ DEFAULT_WEB_ROOT = os.path.join(HOME_DIR, "orange-home-ui") if IS_TERMUX else "/
 DEFAULT_TMP_DIR = "/data/data/com.termux/files/usr/tmp/orange-home-ui-update" if IS_TERMUX else "/tmp/orange-home-ui-update"
 
 CONFIG = {
-    "env_type": ENV_TYPE,
+    "env_type": ENV_INFO["type"],
+    "capabilities": ENV_INFO["capabilities"],
     "enabled": env_bool("POWER_ENABLED", True),
-    # В Termux по умолчанию dry_run=True (нет root), в Linux можно сделать False
-    "dry_run": env_bool("POWER_DRY_RUN", IS_TERMUX), 
-    "allow_reboot": env_bool("POWER_ALLOW_REBOOT", not IS_TERMUX),
-    "allow_shutdown": env_bool("POWER_ALLOW_SHUTDOWN", not IS_TERMUX),
-    "allow_stopmedia": env_bool("POWER_ALLOW_STOPMEDIA", IS_TERMUX), # <-- НОВОЕ
+    
+    # dry_run теперь ТОЛЬКО для ручной симуляции на Linux (например, для тестов). 
+    # По умолчанию False. Ограничения Termux обрабатываются через capabilities и allow_* флаги.
+    "dry_run": env_bool("POWER_DRY_RUN", False), 
+    
+    # Используем возможности из ENV_INFO как безопасные значения по умолчанию
+    "allow_reboot": env_bool("POWER_ALLOW_REBOOT", ENV_INFO["capabilities"]["reboot"]),
+    "allow_shutdown": env_bool("POWER_ALLOW_SHUTDOWN", ENV_INFO["capabilities"]["shutdown"]),
+    "allow_stopmedia": env_bool("POWER_ALLOW_STOPMEDIA", ENV_INFO["capabilities"]["stopmedia"]),
+    "allow_update": env_bool("POWER_ALLOW_UPDATE", ENV_INFO["capabilities"]["update"]),
+    
     "host": os.getenv("POWER_HOST", "127.0.0.1"),
     "port": env_int("POWER_PORT", 8095),
     "delay_seconds": max(env_float("POWER_DELAY_SECONDS", 2.0), 0.5),
@@ -67,7 +96,6 @@ CONFIG = {
     "temp_path": os.getenv("POWER_TEMP_PATH", "/sys/class/thermal/thermal_zone0/temp"),
     "update_repo": os.getenv("POWER_UPDATE_REPO", "vres271/home-server"),
     "web_root": os.getenv("POWER_WEB_ROOT", DEFAULT_WEB_ROOT),
-    "allow_update": env_bool("POWER_ALLOW_UPDATE", True),
     "tmp_dir": os.getenv("POWER_TMP_DIR", DEFAULT_TMP_DIR),
 }
 
@@ -75,7 +103,7 @@ CONFIG = {
 # 4. ИНИЦИАЛИЗАЦИЯ ПРИЛОЖЕНИЯ
 # ==========================================
 app = Flask(__name__)
-logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s [%(env)s] %(message)s".replace("%(env)s", ENV_TYPE))
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s [%(env)s] %(message)s".replace("%(env)s", CONFIG["env_type"].upper()))
 log = logging.getLogger("system-api")
 
 state_lock = threading.Lock()
@@ -142,17 +170,23 @@ def get_cpu_temp_celsius():
             raw = f.read().strip()
             return round(int(raw) / 1000.0, 1)
     except (PermissionError, FileNotFoundError):
-        return None # Корректно для Termux без root
+        return None 
 
 # ==========================================
-# 7. ЛОГИКА ДЕЙСТВИЙ (РЕБУТ / ВЫКЛ)
+# 7. ЛОГИКА ДЕЙСТВИЙ
 # ==========================================
 def run_action(action: str) -> None:
     time.sleep(CONFIG["delay_seconds"])
 
-    # В Termux или если включен dry_run, мы только симулируем
-    if CONFIG["dry_run"] or IS_TERMUX:
-        log.info("SIMULATED/DRY-RUN: action=%s (env=%s, root=%s)", action, ENV_TYPE, not IS_TERMUX)
+    # Честный dry-run (только для тестирования на Linux)
+    if CONFIG["dry_run"]:
+        log.info("SIMULATED (DRY-RUN): action=%s", action)
+        clear_action()
+        return
+
+    # Дополнительная защита: если вдруг запрос прошел валидацию, но мы в Termux
+    if IS_TERMUX:
+        log.warning("BLOCKED: Attempted real action '%s' in Termux environment.", action)
         clear_action()
         return
 
@@ -175,19 +209,16 @@ def run_action(action: str) -> None:
     finally:
         clear_action()
 
-# <-- НОВАЯ ФУНКЦИЯ ДЛЯ ОСТАНОВКИ МЕДИА -->
 def run_stopmedia() -> None:
-    time.sleep(CONFIG["delay_seconds"]) # Даём время на отправку HTTP-ответа клиенту
+    time.sleep(CONFIG["delay_seconds"])
     log.info("Executing STOPMEDIA sequence...")
     
     try:
-        # 1. Останавливаем сторонние сервисы
         subprocess.run(["pkill", "-TERM", "qbittorrent-nox"], capture_output=True)
         subprocess.run(["nginx", "-s", "quit"], capture_output=True)
         subprocess.run(["pkill", "-TERM", "rclone"], capture_output=True)
         subprocess.run(["pkill", "-f", "tv_app.py"], capture_output=True)
         
-        # 2. Останавливаем сами себя (этот скрипт)
         log.info("Stopping system API itself...")
         os.kill(os.getpid(), signal.SIGTERM)
     except Exception as e:
@@ -239,7 +270,6 @@ def cleanup_old_backups(web_root_path: str, max_backups: int = 2):
 def run_update_install(download_url: str, new_version: str):
     try:
         set_update_state("downloading", new_version, "Скачивание архива...")
-        
         tmp_dir = Path(CONFIG["tmp_dir"])
         tmp_dir.mkdir(parents=True, exist_ok=True)
         archive_path = tmp_dir / "update.tar.gz"
@@ -280,15 +310,18 @@ def health():
 
 @app.get("/api/system/status")
 def status():
+    """
+    Возвращает явную информацию об окружении и возможностях.
+    UI должен использовать блок 'capabilities' для отображения/скрытия кнопок,
+    а не полагаться на dryRun.
+    """
     return jsonify({
-        "env": ENV_TYPE,
-        "enabled": CONFIG["enabled"],
-        "dryRun": CONFIG["dry_run"],
-        "actions": {
-            "reboot": CONFIG["allow_reboot"], 
-            "shutdown": CONFIG["allow_shutdown"],
-            "stopmedia": CONFIG["allow_stopmedia"]
+        "environment": {
+            "type": CONFIG["env_type"],
+            "isTermux": IS_TERMUX
         },
+        "capabilities": CONFIG["capabilities"], # <-- ЯВНЫЙ ПРИЗНАК ДЛЯ UI
+        "enabled": CONFIG["enabled"],
         "actionInProgress": action_in_progress(),
         "currentAction": state["action"] if action_in_progress() else None,
         "time": datetime.now(timezone.utc).isoformat(),
@@ -341,32 +374,31 @@ def update_status():
 def handle_action(action: str):
     if not CONFIG["enabled"]:
         return jsonify({"accepted": False, "error": "power control disabled"}), 503
+        
+    # Защита на уровне API: если действие не разрешено в текущем окружении, отвергаем сразу
     if action == "reboot" and not CONFIG["allow_reboot"]:
-        return jsonify({"accepted": False, "error": "reboot disabled"}), 403
+        return jsonify({"accepted": False, "error": "reboot is not supported or disabled in this environment"}), 403
     if action == "shutdown" and not CONFIG["allow_shutdown"]:
-        return jsonify({"accepted": False, "error": "shutdown disabled"}), 403
+        return jsonify({"accepted": False, "error": "shutdown is not supported or disabled in this environment"}), 403
     if action == "stopmedia" and not CONFIG["allow_stopmedia"]:
-        return jsonify({"accepted": False, "error": "stopmedia disabled"}), 403
+        return jsonify({"accepted": False, "error": "stopmedia is disabled"}), 403
         
     if CONFIG["require_action_header"] and request.headers.get("X-System-Action") != "true":
         return jsonify({"accepted": False, "error": "missing required header X-System-Action: true"}), 400
     if not try_set_action(action):
         return jsonify({"accepted": False, "error": "action already in progress"}), 409
 
-    # Запускаем выполнение в отдельном потоке
     if action == "stopmedia":
         threading.Thread(target=run_stopmedia, daemon=True).start()
     else:
         threading.Thread(target=run_action, args=(action,), daemon=True).start()
 
-    # ВАЖНО: Для stopmedia dry_run всегда False, так как это штатная и безопасная операция для Termux.
-    # Для reboot/shutdown оставляем значение из конфига (защита от выполнения без root).
-    is_dry_run = False if action == "stopmedia" else CONFIG["dry_run"]
-
+    # UI больше не должен использовать dryRun из этого ответа для принятия решений.
+    # Этот флаг здесь оставлен только для отладки, если включен ручной POWER_DRY_RUN=true
     return jsonify({
         "accepted": True, 
         "action": action, 
-        "dryRun": is_dry_run, 
+        "dryRun": CONFIG["dry_run"], 
         "executeInSeconds": CONFIG["delay_seconds"]
     }), 202
 
@@ -380,6 +412,6 @@ def shutdown(): return handle_action("shutdown")
 def stopmedia(): return handle_action("stopmedia")
 
 if __name__ == "__main__":
-    log.info("Starting system-api | Env: %s | Host: %s | Port: %s | DryRun: %s | WebRoot: %s", 
-             CONFIG["env_type"], CONFIG["host"], CONFIG["port"], CONFIG["dry_run"], CONFIG["web_root"])
+    log.info("Starting system-api | Env: %s | Host: %s | Port: %s | Capabilities: %s", 
+             CONFIG["env_type"], CONFIG["host"], CONFIG["port"], CONFIG["capabilities"])
     serve(app, host=CONFIG["host"], port=CONFIG["port"], threads=4)
