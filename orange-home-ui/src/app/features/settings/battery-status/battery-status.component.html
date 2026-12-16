@@ -67,6 +67,21 @@
         <div class="battery-timestamp">
           Обновлено: {{ s.timestamp | date:'dd.MM.yyyy HH:mm:ss' }}
         </div>
+
+        <div class="flex justify-content-center mt-3">
+          <p-button 
+            [icon]="showChart() ? 'pi pi-chevron-up' : 'pi pi-chart-line'"
+            [label]="showChart() ? 'Скрыть график истории' : 'Показать график истории'"
+            severity="secondary" 
+            [text]="true"
+            (onClick)="toggleChart()">
+          </p-button>
+        </div>
+
+        @if (showChart()) {
+          <app-battery-history-chart />
+        }        
+
       </p-card>
     }
   } @else {
