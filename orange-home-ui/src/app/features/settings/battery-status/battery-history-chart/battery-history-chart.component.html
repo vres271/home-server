@@ -1,0 +1,65 @@
+<div class="chart-wrapper">
+  @if (loading()) {
+    <div class="chart-loading">
+      <p-progressSpinner styleClass="w-2rem h-2rem" />
+      <span>Загрузка истории...</span>
+    </div>
+  } @else if (hasData()) {
+    <div class="chart-controls">
+      <p-chip 
+        label="Заряд, %" 
+        [removable]="false"
+        [class.active]="seriesVisibility()[1]"
+        (click)="toggleSeries(1)"
+        styleClass="cursor-pointer">
+      </p-chip>
+      <p-chip 
+        label="Температура" 
+        [removable]="false"
+        [class.active]="seriesVisibility()[2]"
+        (click)="toggleSeries(2)"
+        styleClass="cursor-pointer">
+      </p-chip>
+      <p-chip 
+        label="Напряжение" 
+        [removable]="false"
+        [class.active]="seriesVisibility()[3]"
+        (click)="toggleSeries(3)"
+        styleClass="cursor-pointer">
+      </p-chip>
+      <p-chip 
+        label="Ток" 
+        [removable]="false"
+        [class.active]="seriesVisibility()[4]"
+        (click)="toggleSeries(4)"
+        styleClass="cursor-pointer">
+      </p-chip>
+      <p-chip 
+        label="Подключение" 
+        [removable]="false"
+        [class.active]="seriesVisibility()[5]"
+        (click)="toggleSeries(5)"
+        styleClass="cursor-pointer">
+      </p-chip>
+      <p-chip 
+        label="Статус" 
+        [removable]="false"
+        [class.active]="seriesVisibility()[6]"
+        (click)="toggleSeries(6)"
+        styleClass="cursor-pointer">
+      </p-chip>      
+    </div>
+
+    <div #chartContainer class="chart-container"></div>
+    
+    <div class="chart-hint">
+      <i class="pi pi-info-circle"></i>
+      Колесико мыши: масштаб, Перетаскивание: сдвиг по времени, Клик по легенде: скрыть/показать
+    </div>
+  } @else {
+    <div class="chart-empty">
+      <i class="pi pi-chart-line" style="font-size: 2rem; margin-bottom: 0.5rem;"></i>
+      <p>История данных пока пуста. Подождите несколько циклов сбора.</p>
+    </div>
+  }
+</div>

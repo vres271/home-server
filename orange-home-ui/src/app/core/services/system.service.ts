@@ -1,6 +1,6 @@
 import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { Observable } from 'rxjs';
+import { map, Observable } from 'rxjs';
 import { SystemActionResponse, SystemHealth, SystemStatus, UpdateCheckResponse, UpdateInstallResponse, UpdateStatusResponse } from '../models/system.model';
 
 @Injectable({
@@ -15,7 +15,11 @@ export class SystemService {
   });
 
   getStatus(): Observable<SystemStatus> {
-    return this.http.get<SystemStatus>(`${this.baseUrl}/status`);
+    return this.http.get<SystemStatus>(`${this.baseUrl}/status`)
+      // .pipe(map(x => ({
+      //   ...x,
+      //   dryRun: x.dryRun
+      // })));
   }
 
   getHealth(): Observable<SystemHealth> {
@@ -33,6 +37,14 @@ export class SystemService {
   shutdown(): Observable<SystemActionResponse> {
     return this.http.post<SystemActionResponse>(
       `${this.baseUrl}/actions/shutdown`,
+      null,
+      { headers: this.actionHeaders }
+    );
+  }
+
+  stopmedia(): Observable<SystemActionResponse> {
+    return this.http.post<SystemActionResponse>(
+      `${this.baseUrl}/actions/stopmedia`,
       null,
       { headers: this.actionHeaders }
     );

@@ -25,6 +25,9 @@ import { VersionService, VersionInfo } from '../../core/services/version.service
 
 // Ваши компоненты
 import { SystemPowerControlComponent } from './system-power-control/system-power-control.component';
+import { TvDiscoveryComponent } from './tv-discovery/tv-discovery.component';
+
+import { BatteryStatusComponent } from './battery-status/battery-status.component';
 
 @Component({
   selector: 'app-settings',
@@ -36,12 +39,14 @@ import { SystemPowerControlComponent } from './system-power-control/system-power
     ConfirmDialogModule,
     ToastModule,
     DatePipe,
-    SystemPowerControlComponent
-  ],
+    SystemPowerControlComponent,
+    TvDiscoveryComponent,
+    BatteryStatusComponent,
+],
   providers: [
     ConfirmationService, 
     MessageService
-  ], // <-- КРИТИЧЕСКИ ВАЖНО для работы диалогов и тостов
+  ],
   templateUrl: './settings.component.html',
   styleUrl: './settings.component.css',
   changeDetection: ChangeDetectionStrategy.OnPush
@@ -53,6 +58,8 @@ export class SettingsComponent implements OnInit, OnDestroy {
   private readonly confirmationService = inject(ConfirmationService);
   private readonly destroy$ = new Subject<void>();
 
+
+  readonly activeView = signal<'power' | 'battery'>('power');  
   readonly status = signal<SystemStatus | null>(null);
   readonly versionInfo = signal<VersionInfo | null>(this.versionService.getVersion());
 
@@ -72,6 +79,14 @@ export class SettingsComponent implements OnInit, OnDestroy {
   ngOnDestroy(): void {
     this.destroy$.next();
     this.destroy$.complete();
+  }
+
+  showBattery(): void {
+    this.activeView.set('battery');
+  }
+
+  showPower(): void {
+    this.activeView.set('power');
   }
 
   // --- ЛОГИКА ОБНОВЛЕНИЙ ---

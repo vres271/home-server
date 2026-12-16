@@ -1,0 +1,25 @@
+{
+  "production": false,
+  "jackett": {
+    "apiUrl": "/api/search",
+    "apiKey": "ВАШ_API_KEY_ИЗ_НАСТРОЕК_JACKETT"
+  },
+  "qbittorrent": {
+    "apiUrl": "/api/qbittorrent",
+    "username": "",
+    "password": ""
+  },
+  "torrents": {
+    "defaultSavePath": "/data/data/com.termux/files/home/downloads",
+    "sequentialDownload": true,
+    "firstLastPiecePrio": true
+  },
+  "tmdb": {
+    "baseUrl": "/api/content",
+    "imagesBaseUrl": "/api/assets",
+    "apiKey": "ВАШ_КОРОТКИЙ_API_KEY_ИЗ_TMDB",
+    "defaultLanguage": "ru-RU",
+    "defaultPosterSize": "w342",
+    "defaultBackdropSize": "w1280"
+  }
+}
