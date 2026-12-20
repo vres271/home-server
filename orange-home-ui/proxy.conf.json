@@ -50,5 +50,17 @@
     "secure": false,
     "changeOrigin": true,
     "logLevel": "debug"
+  },
+  "/api/battery": {
+    "target": "http://192.168.0.150",
+    "secure": false,
+    "changeOrigin": true,
+    "logLevel": "debug"
+  },
+  "/api/led": {
+    "target": "http://192.168.0.150",
+    "secure": false,
+    "changeOrigin": true,
+    "logLevel": "debug"
   }
 }

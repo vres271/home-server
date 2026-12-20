@@ -22,7 +22,11 @@ export const routes: Routes = [
       {
         path: 'settings',
         loadComponent: () => import('./features/settings/settings.component').then(m => m.SettingsComponent)
-      }      
+      },
+      { 
+        path: 'sosna',
+        loadComponent: () => import('./features/sosna/sosna.component').then(m => m.SosnaComponent) 
+      },      
     ]
   },
   {

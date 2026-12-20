@@ -1,0 +1,17 @@
+.led-grid {
+  display: grid;
+  /* 20 колонок по умолчанию, будет 10 рядов по 20 диодов = 200 */
+  grid-template-columns: repeat(20, 1fr);
+  gap: 4px;
+  padding: 1rem;
+  background: #0f0f0f;
+  border-radius: 8px;
+  border: 1px solid #333;
+}
+
+/* Адаптивность для маленьких экранов */
+@media (max-width: 768px) {
+  .led-grid {
+    grid-template-columns: repeat(10, 1fr);
+  }
+}
