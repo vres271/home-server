@@ -7,7 +7,8 @@ import {
   inject, 
   signal, 
   ElementRef, 
-  viewChild 
+  viewChild,
+  effect
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ButtonModule } from 'primeng/button';
@@ -38,6 +39,9 @@ export class BatteryHistoryChartComponent implements OnInit, AfterViewInit, OnDe
   private resizeObserverAttached = false;  
   private zoomInitialized = false;
   
+  private savedXMin: number | null = null;
+  private savedXMax: number | null = null;
+
   // Маппинги для преобразования строк в числа
   private readonly pluggedMap: Record<string, number> = {
     'UNPLUGGED': 0,
@@ -73,6 +77,17 @@ export class BatteryHistoryChartComponent implements OnInit, AfterViewInit, OnDe
   private u!: uPlot;
   private resizeObserver!: ResizeObserver;
 
+  constructor() {
+    // Реагируем на появление контейнера в DOM
+    effect(() => {
+      const container = this.chartContainer();
+      if (container && this.currentData.length > 0) {
+        // Контейнер появился в DOM и данные уже загружены — инициализируем график
+        this.initChart(this.currentData);
+      }
+    });
+  }
+
   ngOnInit(): void {
     this.loadData();
   }
@@ -105,15 +120,13 @@ export class BatteryHistoryChartComponent implements OnInit, AfterViewInit, OnDe
     this.loading.set(true);
     this.batteryService.getHistory().subscribe({
       next: (data) => {
-        if (data && data.length > 0) {
-          this.hasData.set(true);
-          
-          setTimeout(() => {
-            this.initChart(data);
-          }, 0);
-          
-        }
         this.loading.set(false);
+        
+        if (data && data.length > 0) {
+          this.currentData = data; // Сохраняем данные
+          this.hasData.set(true);  // Это вызовет появление контейнера в DOM
+          // effect() автоматически вызовет initChart, когда контейнер появится
+        }
       },
       error: (err) => {
         console.error('Ошибка загрузки истории батареи:', err);
@@ -161,14 +174,28 @@ export class BatteryHistoryChartComponent implements OnInit, AfterViewInit, OnDe
 
     const visibility = this.seriesVisibility();
 
+    // Определяем, мобильный ли это экран (ширина контейнера меньше 600px)
+    const containerWidth = containerEl.clientWidth;
+    const isMobile = containerWidth < 600;
+
+    // Адаптивные параметры для осей
+    const axisSpace = isMobile ? 28 : 50; // Резко уменьшаем отступ на мобильных
+    const axisFont = isMobile ? "10px sans-serif" : "12px sans-serif";
+    const xAxisSpace = isMobile ? 35 : 60;
+
+    // На мобильных убираем месяц из времени, чтобы надпись была короче ("15, 12:00" вместо "15 дек, 12:00")
+    const timeFormat: Intl.DateTimeFormatOptions = isMobile 
+      ? { day: 'numeric', hour: '2-digit', minute: '2-digit' }
+      : { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' };
+
     const opts: uPlot.Options = {
       width: containerEl.clientWidth || 800,
       height: 400,
       cursor: {
-        drag: { 
-          x: true, 
-          y: false,
-          setScale: false // Отключаем zoom-to-selection, включаем pan
+        drag: {
+          x: false,          // Отключаем встроенное перетаскивание по X
+          y: false,          // Отключаем встроенное перетаскивание по Y
+          setScale: false    // Отключаем встроенный зум выделением
         },
         focus: { prox: 15 }
       },
@@ -182,51 +209,39 @@ export class BatteryHistoryChartComponent implements OnInit, AfterViewInit, OnDe
         status: { range: [-0.5, 3.5] }
       },
       axes: [
-        {
-          space: 60,
-          values: (u, vals) => vals.map(v => new Date(v * 1000).toLocaleString('ru-RU', { 
-            month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' 
-          }))
+        { 
+          space: xAxisSpace, 
+          font: axisFont,
+          values: (u, vals) => vals.map(v => new Date(v * 1000).toLocaleString('ru-RU', timeFormat)) 
         },
         { 
-          scale: 'pct', 
-          stroke: '#3b82f6', 
-          show: visibility[1], // <-- Динамическая видимость
+          scale: 'pct', stroke: '#3b82f6', show: visibility[1],
+          space: axisSpace, font: axisFont,
           values: (u, vals) => vals.map(v => v + '%') 
         },
         { 
-          scale: 'temp', 
-          stroke: '#f59e0b', 
-          side: 1, 
-          show: visibility[2], // <-- Динамическая видимость
+          scale: 'temp', stroke: '#f59e0b', side: 1, show: visibility[2],
+          space: axisSpace, font: axisFont,
           values: (u, vals) => vals.map(v => v + '°C') 
         },
         { 
-          scale: 'volt', 
-          stroke: '#10b981', 
-          side: 1, 
-          show: visibility[3], // <-- Динамическая видимость
+          scale: 'volt', stroke: '#10b981', side: 1, show: visibility[3],
+          space: axisSpace, font: axisFont,
           values: (u, vals) => vals.map(v => v.toFixed(2) + 'V') 
         },
         { 
-          scale: 'curr', 
-          stroke: '#8b5cf6', 
-          side: 1, 
-          show: visibility[4], // <-- Динамическая видимость
+          scale: 'curr', stroke: '#8b5cf6', side: 1, show: visibility[4],
+          space: axisSpace, font: axisFont,
           values: (u, vals) => vals.map(v => v.toFixed(2) + 'A') 
         },
         { 
-          scale: 'plugged', 
-          stroke: '#ec4899', 
-          side: 1, 
-          show: visibility[5], // <-- Динамическая видимость
+          scale: 'plugged', stroke: '#ec4899', side: 1, show: visibility[5],
+          space: axisSpace, font: axisFont,
           values: (u, vals) => vals.map(v => this.pluggedReverseMap[v] || '')
         },
         { 
-          scale: 'status', 
-          stroke: '#06b6d4', 
-          side: 1, 
-          show: visibility[6], // <-- Динамическая видимость
+          scale: 'status', stroke: '#06b6d4', side: 1, show: visibility[6],
+          space: axisSpace, font: axisFont,
           values: (u, vals) => vals.map(v => this.statusReverseMap[v] || '')
         }
       ],
@@ -270,6 +285,11 @@ export class BatteryHistoryChartComponent implements OnInit, AfterViewInit, OnDe
 
     this.u = new uPlot(opts, plotData, containerEl);
     
+    // КРИТИЧЕСКИ ВАЖНО: Восстанавливаем зум и сдвиг, если они были сохранены
+    if (this.savedXMin !== null && this.savedXMax !== null) {
+      this.u.setScale('x', { min: this.savedXMin, max: this.savedXMax });
+    }
+
     // Настраиваем зум и панорамирование (только один раз)
     this.setupZoomAndPan(containerEl);
     
@@ -277,13 +297,7 @@ export class BatteryHistoryChartComponent implements OnInit, AfterViewInit, OnDe
       this.resizeObserver.observe(containerEl);
       this.resizeObserverAttached = true;
     }
-
-    if (!this.resizeObserverAttached) {
-      this.resizeObserver.observe(containerEl);
-      this.resizeObserverAttached = true;
-    }
     
-    console.log('График uPlot успешно инициализирован!');
   }
 
   toggleSeries(index: number): void {
@@ -292,19 +306,42 @@ export class BatteryHistoryChartComponent implements OnInit, AfterViewInit, OnDe
     newVisibility[index] = !newVisibility[index];
     this.seriesVisibility.set(newVisibility);
 
-    // Пересоздаём график с новой видимостью серий и осей
-    if (this.currentData.length > 0) {
+    if (this.u && this.currentData.length > 0) {
+      // 1. Сохраняем текущие границы масштаба (зум и сдвиг) перед пересозданием
+      const xScale = this.u.scales['x'];
+      if (xScale) {
+        this.savedXMin = xScale.min ?? null;
+        this.savedXMax = xScale.max ?? null;
+      }
+
+      // 2. Пересоздаем график. Конфигурация opts уже учитывает новый seriesVisibility()
       this.initChart(this.currentData);
     }
   }
 
   private setupZoomAndPan(containerEl: HTMLDivElement): void {
-    if (this.zoomInitialized) return; // Инициализируем только один раз
+    if (this.zoomInitialized) return;
+
+    // === ОБЪЯВЛЯЕМ ВСЕ ПЕРЕМЕННЫЕ СРАЗУ ===
+    let isDragging = false;
+    let dragStartX = 0;
+    let dragStartMin = 0;
+    let dragStartMax = 0;
     
-    // Зум колесиком мыши
+    let touchStartX = 0;
+    let touchStartMin = 0;
+    let touchStartMax = 0;
+    let initialDistance = 0;
+    let initialMin = 0;
+    let initialMax = 0;
+    let focalValue = 0;
+
+    // === ЗУМ КОЛЕСИКОМ МЫШИ ===
     containerEl.addEventListener('wheel', (e: WheelEvent) => {
-      e.preventDefault();
+      // Если идёт перетаскивание мышью — игнорируем колесико
+      if (isDragging) return;
       
+      e.preventDefault();
       if (!this.u) return;
       
       const xScale = this.u.scales['x'];
@@ -328,12 +365,60 @@ export class BatteryHistoryChartComponent implements OnInit, AfterViewInit, OnDe
       this.u.setScale('x', { min: newMinX, max: newMaxX });
     }, { passive: false });
     
-    // Pinch-to-zoom для мобильных
-    let initialDistance = 0;
-    let initialRange = 0;
+    // === ПАНОРАМИРОВАНИЕ МЫШЬЮ (ДЕСКТОП) ===
+    
+    containerEl.addEventListener('mousedown', (e: MouseEvent) => {
+      if (!this.u) return;
+      isDragging = true;
+      dragStartX = e.clientX;
+      const xScale = this.u.scales['x'];
+      if (xScale) {
+        dragStartMin = xScale.min ?? 0;
+        dragStartMax = xScale.max ?? 0;
+      }
+      e.preventDefault();
+    });
+    
+    containerEl.addEventListener('mousemove', (e: MouseEvent) => {
+      if (!isDragging || !this.u) return;
+      
+      const dx = e.clientX - dragStartX;
+      const rect = containerEl.getBoundingClientRect();
+      const plotWidth = rect.width - 60;
+      const range = dragStartMax - dragStartMin;
+      
+      // Переводим пиксели в значение оси X
+      const dataDx = (dx / plotWidth) * range;
+      
+      this.u.setScale('x', {
+        min: dragStartMin - dataDx,
+        max: dragStartMax - dataDx
+      });
+    });
+    
+    containerEl.addEventListener('mouseup', () => {
+      isDragging = false;
+    });
+    
+    containerEl.addEventListener('mouseleave', () => {
+      isDragging = false;
+    });
+    
+    // === ПАНОРАМИРОВАНИЕ И ЗУМ ПАЛЬЦАМИ (МОБИЛЬНЫЙ) ===
     
     containerEl.addEventListener('touchstart', (e: TouchEvent) => {
-      if (e.touches.length === 2 && this.u) {
+      if (!this.u) return;
+      
+      if (e.touches.length === 1) {
+        // Один палец — панорамирование
+        touchStartX = e.touches[0].clientX;
+        const xScale = this.u.scales['x'];
+        if (xScale) {
+          touchStartMin = xScale.min ?? 0;
+          touchStartMax = xScale.max ?? 0;
+        }
+      } else if (e.touches.length === 2) {
+        // Два пальца — зум
         e.preventDefault();
         const dx = e.touches[0].clientX - e.touches[1].clientX;
         const dy = e.touches[0].clientY - e.touches[1].clientY;
@@ -341,13 +426,35 @@ export class BatteryHistoryChartComponent implements OnInit, AfterViewInit, OnDe
         
         const xScale = this.u.scales['x'];
         if (xScale) {
-          initialRange = (xScale.max ?? 0) - (xScale.min ?? 0);
+          initialMin = xScale.min ?? 0;
+          initialMax = xScale.max ?? 0;
+          
+          const rect = containerEl.getBoundingClientRect();
+          const midTouchX = (e.touches[0].clientX + e.touches[1].clientX) / 2 - rect.left;
+          focalValue = this.u.posToVal(midTouchX, 'x') ?? ((initialMin + initialMax) / 2);
         }
       }
     }, { passive: false });
     
     containerEl.addEventListener('touchmove', (e: TouchEvent) => {
-      if (e.touches.length === 2 && this.u && initialDistance > 0) {
+      if (!this.u) return;
+      
+      if (e.touches.length === 1 && touchStartX !== 0) {
+        // Один палец — панорамирование
+        e.preventDefault();
+        const dx = e.touches[0].clientX - touchStartX;
+        const rect = containerEl.getBoundingClientRect();
+        const plotWidth = rect.width - 60;
+        const range = touchStartMax - touchStartMin;
+        
+        const dataDx = (dx / plotWidth) * range;
+        
+        this.u.setScale('x', {
+          min: touchStartMin - dataDx,
+          max: touchStartMax - dataDx
+        });
+      } else if (e.touches.length === 2 && initialDistance > 0) {
+        // Два пальца — зум
         e.preventDefault();
         
         const dx = e.touches[0].clientX - e.touches[1].clientX;
@@ -355,24 +462,24 @@ export class BatteryHistoryChartComponent implements OnInit, AfterViewInit, OnDe
         const currentDistance = Math.sqrt(dx * dx + dy * dy);
         
         const scale = initialDistance / currentDistance;
-        const newRange = initialRange * scale;
+        const currentRange = initialMax - initialMin;
+        const newRange = currentRange * scale;
         
-        const xScale = this.u.scales['x'];
-        if (xScale) {
-          const centerX = ((xScale.min ?? 0) + (xScale.max ?? 0)) / 2;
-          this.u.setScale('x', { 
-            min: centerX - newRange / 2, 
-            max: centerX + newRange / 2 
-          });
-        }
+        const ratio = (focalValue - initialMin) / currentRange;
+        const newMin = focalValue - (newRange * ratio);
+        const newMax = focalValue + (newRange * (1 - ratio));
+        
+        this.u.setScale('x', { min: newMin, max: newMax });
       }
     }, { passive: false });
     
     containerEl.addEventListener('touchend', () => {
+      touchStartX = 0;
       initialDistance = 0;
     });
     
     this.zoomInitialized = true;
   }
+
 
 }
