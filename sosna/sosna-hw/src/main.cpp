@@ -31,8 +31,9 @@ struct PresetHeader {
 struct LedInfo {
     uint16_t start_index;
     uint16_t frame_count;
-    uint32_t loop_duration_ms; // <-- Добавлен сюда (теперь 8 байт, было 4)
-};
+    uint32_t loop_duration_ms;
+    uint32_t phase_ms; // Сначала относительная, при загрузке станет абсолютной
+}; // 2 + 2 + 4 + 4 = 12 байт
 
 struct Frame {
     uint32_t t;
@@ -42,8 +43,8 @@ struct Frame {
 };
 #pragma pack(pop)
 
-// Обновляем размер буфера под новые структуры: 12 + (200 * 8) + (1500 * 7) = 12112 байт
-#define BUFFER_SIZE (12 + (NUM_LEDS * 8) + (MAX_FRAMES * 7)) 
+// Обновляем размер буфера под новые структуры: 12 (header) + (200 * 12) (led table) + (1500 * 7) (frames) = 12912 байт
+#define BUFFER_SIZE (12 + (NUM_LEDS * 12) + (MAX_FRAMES * 7)) 
 
 // ================= ПАМЯТЬ И СОСТОЯНИЕ =================
 uint8_t presetBuffer[BUFFER_SIZE];
@@ -93,15 +94,22 @@ void fetchPresetFromOrangePi() {
                 const PresetHeader* header = (const PresetHeader*)presetBuffer;
                 if (header->magic == MAGIC_NUMBER && header->led_count == NUM_LEDS) {
                     
-                    // 🛠️ ГЛАВНОЕ ИСПРАВЛЕНИЕ:
+                    // 🆕 ОДНОКРАТНЫЙ расчет кумулятивной фазы при загрузке пресета
+                    // Мы модифицируем данные прямо в presetBuffer, чтобы renderFrame работал максимально быстро
+                    LedInfo* ledTable = (LedInfo*)(presetBuffer + sizeof(PresetHeader));
+                    uint32_t current_phase = 0;
+                    for (int i = 0; i < header->led_count; i++) {
+                        current_phase += ledTable[i].phase_ms;
+                        ledTable[i].phase_ms = current_phase; // Перезаписываем относительную на абсолютную
+                    }
+
                     // Применяем пресет, если это первый запуск ИЛИ если ID пресета изменился
                     if (!hasPreset || header->preset_id != currentPresetId) {
                         hasPreset = true;
                         currentPresetId = header->preset_id;
-                        startTime = millis(); // Сбрасываем таймер, чтобы анимация началась сначала
+                        startTime = millis(); // Сбрасываем таймер
                         Serial.printf("[NET] Preset %lu loaded from Orange Pi!\n", currentPresetId);
                     } 
-                    // Если ID совпадает, мы просто молча игнорируем загрузку, экономя ресурсы
                 } else {
                     Serial.println("[NET] Error: Invalid binary header");
                 }
@@ -136,7 +144,8 @@ void renderFrame() {
             continue;
         }
 
-        uint32_t current_t = (now - startTime) % led.loop_duration_ms;
+        // 🆕 Учитываем фазовый сдвиг конкретного диода
+        uint32_t current_t = ((now - startTime) + led.phase_ms) % led.loop_duration_ms;
 
         const Frame* ledFrames = &framesPool[led.start_index];
         const Frame* prevFrame = &ledFrames[led.frame_count - 1];

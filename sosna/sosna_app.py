@@ -52,8 +52,8 @@ def compile_to_binary(preset_id: int, leds_data: list) -> bytes:
     led_count = CONFIG["led_count"]
     frames_pool = bytearray()
     
-    # Инициализируем таблицу диодов (все по 0 кадров)
-    led_info = [{"start_index": 0, "frame_count": 0, "loop_duration_ms": 5000} for _ in range(led_count)]
+    # Инициализируем таблицу диодов. Добавлено поле phase_ms (по умолчанию 0)
+    led_info = [{"start_index": 0, "frame_count": 0, "loop_duration_ms": 5000, "phase_ms": 0} for _ in range(led_count)]
     current_frame_idx = 0
 
     for led in leds_data:
@@ -65,16 +65,17 @@ def compile_to_binary(preset_id: int, leds_data: list) -> bytes:
         if not frames:
             continue
 
-        # Получаем длительность цикла для конкретного диода
         led_loop_duration = led.get("loop_duration_ms", 5000)
+        relative_phase = led.get("phase_ms", 0)  # 🆕 Просто берем относительный сдвиг из JSON
 
-        # 🆕 ПРОСТО СОРТИРУЕМ кадры по времени, больше ничего не добавляем
+        # Сортируем кадры по времени
         frames = sorted(frames, key=lambda x: x["t"])
 
-        # Записываем метаданные диода
+        # Записываем метаданные диода (сохраняем относительную фазу)
         led_info[idx]["start_index"] = current_frame_idx
         led_info[idx]["frame_count"] = len(frames)
         led_info[idx]["loop_duration_ms"] = led_loop_duration
+        led_info[idx]["phase_ms"] = relative_phase
 
         # Упаковываем кадры: uint32_t t, uint8_t r, uint8_t g, uint8_t b
         for f in frames:
@@ -87,10 +88,15 @@ def compile_to_binary(preset_id: int, leds_data: list) -> bytes:
     # Формируем Header (12 байт: I, I, H, H)
     header = struct.pack('<IIHH', CONFIG["magic_number"], preset_id, led_count, total_frames)
 
-    # Формируем LED Table (8 байт на диод: H, H, I)
+    # 🆕 Формируем LED Table (12 байт на диод: H, H, I, I)
     led_table_bytes = bytearray()
     for info in led_info:
-        led_table_bytes.extend(struct.pack('<HHI', info["start_index"], info["frame_count"], info["loop_duration_ms"]))
+        led_table_bytes.extend(struct.pack('<HHII', 
+            info["start_index"], 
+            info["frame_count"], 
+            info["loop_duration_ms"],
+            info["phase_ms"]  # Относительный сдвиг
+        ))
 
     return header + led_table_bytes + frames_pool
 

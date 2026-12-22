@@ -40,7 +40,8 @@ export class SosnaComponent implements OnInit {
     Array.from({ length: 200 }, (_, i) => ({
       id: i,
       loop_duration_ms: 5000,
-      frames: []
+      frames: [],
+      phase_ms: 0,
     }))
   );
   

@@ -7,7 +7,8 @@ export interface LedFrame {
 
 export interface LedData {
   id: number;
-  loop_duration_ms: number; // <-- Добавлено
+  loop_duration_ms: number;
+  phase_ms?: number; // Фазовый сдвиг в миллисекундах (по умолчанию 0)
   frames: LedFrame[];
 }
 
