@@ -1,0 +1,7 @@
+<div
+  class="led-cell"
+  [class.selected]="isSelected()"
+  [style.backgroundColor]="color()"
+  (click)="toggleSelect.emit(id())">
+    <span class="led-id">{{ id() }}</span>
+</div>

@@ -1,25 +1,32 @@
 <div class="sosna-page">
-    <div class="flex justify-content-between align-items-center mb-3">
-        <h2 class="m-0">
-            🎄 Редактор гирлянды
+    <!-- Шапка: на мобильном столбиком, на десктопе в строку -->
+    <div class="flex flex-column md:flex-row justify-content-between align-items-start md:align-items-center gap-3 mb-2">
+        <div class="flex flex-column">
+            <h2 class="m-0 text-xl md:text-2xl">
+                🎄 Редактор гирлянды
+            </h2>
             @if (editingPresetId() !== null && editingPresetName()) {
-                <span class="text-sm font-normal text-500 ml-2">
-                    (Редактирование: {{ editingPresetName() }})
+                <span class="text-xs md:text-sm font-normal text-500 mt-1">
+                    Редактирование: <strong>{{ editingPresetName() }}</strong>
                 </span>
             }
-        </h2>
-        <div class="flex gap-2">
+        </div>
+
+        <!-- Кнопки на мобильном делят ширину пополам -->
+        <div class="flex gap-2 w-full md:w-auto">
             <p-button 
                 label="Применить" 
                 icon="pi pi-check" 
-                styleClass="p-button-success"
+                styleClass="p-button-success p-button-sm w-full"
+                class="flex-1 md:flex-none"
                 [loading]="isLoading()"
                 (onClick)="applyCurrentState()">
             </p-button>
             <p-button 
                 label="Сбросить" 
                 icon="pi pi-refresh" 
-                styleClass="p-button-outlined p-button-secondary"
+                styleClass="p-button-outlined p-button-secondary p-button-sm w-full"
+                class="flex-1 md:flex-none"
                 (onClick)="resetEditor()">
             </p-button>
         </div>
@@ -33,9 +40,9 @@
     </app-led-grid>
 
     <!-- Кнопки выделения -->
-    <div class="flex gap-2 mt-3">
-        <p-button label="Выделить все" icon="pi pi-check-square" styleClass="p-button-sm p-button-outlined" (onClick)="selectAll()"></p-button>
-        <p-button label="Снять выделение" icon="pi pi-times" styleClass="p-button-sm p-button-outlined" (onClick)="deselectAll()"></p-button>
+    <div class="flex gap-2">
+        <p-button label="Выделить все" icon="pi pi-check-square" styleClass="p-button-sm p-button-outlined flex-1 md:flex-none" (onClick)="selectAll()"></p-button>
+        <p-button label="Снять выделение" icon="pi pi-times" styleClass="p-button-sm p-button-outlined flex-1 md:flex-none" (onClick)="deselectAll()"></p-button>
     </div>
 
     <!-- Редактор таймлайна -->
@@ -46,57 +53,15 @@
     </app-timeline-editor>
 
     <!-- Список сохраненных пресетов -->
-    @if (presets()) {
-        <h3 class="mt-4 mb-3 text-lg font-semibold">Сохраненные пресеты</h3>
-        <div class="surface-card p-3 border-round">
-            <ul class="list-none p-0 m-0 flex flex-column gap-2">
-                @for (item of presets() | keyvalue; track item.key) {
-                    <li class="flex align-items-center justify-content-between p-3 border-round bg-surface-50 hover:bg-surface-100 transition-colors">
-                        <div class="flex flex-column gap-1">
-                            <span class="font-semibold text-900 text-lg">{{ item.value.name }}</span>
-                            <span class="text-sm text-500">
-                                ID: {{ item.key }} • 
-                                Создан: {{ item.value.created_at | date:'dd.MM.yyyy HH:mm' }}
-                            </span>
-                        </div>
-                        
-                        <div class="flex gap-2">
-                            <p-button
-                                icon="pi pi-pencil"
-                                label="Редактировать"
-                                styleClass="p-button-sm p-button-outlined"
-                                (onClick)="editPreset(+item.key)">
-                            </p-button>
-                            
-                            <p-button
-                                icon="pi pi-copy"
-                                label="Копировать"
-                                styleClass="p-button-sm p-button-outlined p-button-info"
-                                (onClick)="copyPreset(+item.key)">
-                            </p-button>
-                            
-                            <p-button
-                                icon="pi pi-play"
-                                label="Применить"
-                                styleClass="p-button-sm p-button-success"
-                                (onClick)="applySavedPreset(+item.key)">
-                            </p-button>
-                            
-                            <p-button
-                                icon="pi pi-trash"
-                                styleClass="p-button-sm p-button-danger"
-                                (onClick)="deletePreset(+item.key)">
-                            </p-button>
-                        </div>
-                    </li>
-                } @empty {
-                    <li class="text-500 p-4 text-center italic bg-surface-50 border-round">
-                        Сохраненных пресетов пока нет. Создайте первый!
-                    </li>
-                }
-            </ul>
-        </div>
-    }
+    <app-preset-list
+        [presets]="presets()"
+        [activePresetId]="editingPresetId()"
+        (apply)="applySavedPreset($event)"
+        (edit)="editPreset($event)"
+        (copy)="copyPreset($event)"
+        (delete)="deletePreset($event)">
+    </app-preset-list>
+
 </div>
 
 <p-toast position="bottom-right" />

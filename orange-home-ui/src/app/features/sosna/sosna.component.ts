@@ -7,11 +7,21 @@ import { LedService } from '../../core/services/led.service';
 import { PresetPayload, LedData, PresetMeta } from '../../core/models/led.model';
 import { LedGridComponent } from './led-grid/led-grid.component';
 import { TimelineEditorComponent } from './timeline-editor/timeline-editor.component'; // <-- ИМПОРТ
+import { TooltipModule } from 'primeng/tooltip';
+import { PresetListComponent } from './preset-list/preset-list.component';
 
 @Component({
   selector: 'app-sosna',
   standalone: true,
-  imports: [CommonModule, ButtonModule, ToastModule, LedGridComponent, TimelineEditorComponent],
+  imports: [
+    CommonModule, 
+    ButtonModule, 
+    ToastModule, 
+    LedGridComponent, 
+    TimelineEditorComponent, 
+    TooltipModule,
+    PresetListComponent,
+  ],
   providers: [MessageService],
   templateUrl: './sosna.component.html',
   styleUrl: './sosna.component.css',
@@ -23,6 +33,23 @@ export class SosnaComponent implements OnInit {
 
   readonly isLoading = signal<boolean>(false);
   readonly presets = signal<PresetMeta | null>(null);
+
+  readonly sortedPresets = computed(() => {
+    const raw = this.presets();
+    if (!raw) return [];
+
+    return Object.entries(raw)
+      .map(([id, data]) => ({
+        id: Number(id),
+        ...data
+      }))
+      .sort((a, b) => {
+        const timeA = new Date(a.created_at).getTime() || 0;
+        const timeB = new Date(b.created_at).getTime() || 0;
+        return timeB - timeA; // Новые первыми
+      });
+  });
+  
   // Вычисляем имя текущего редактируемого пресета
   readonly editingPresetName = computed(() => {
     const id = this.editingPresetId();
@@ -152,11 +179,11 @@ export class SosnaComponent implements OnInit {
     this.ledService.activatePreset(payload).subscribe({
       next: () => {
         this.isLoading.set(false);
-        this.messageService.add({
-          severity: 'success',
-          summary: 'Успех',
-          detail: `Пресет "${payload.name}" отправлен. ESP8266 применит его через ~5 сек.`
-        });
+        // this.messageService.add({
+        //   severity: 'success',
+        //   summary: 'Успех',
+        //   detail: `Пресет "${payload.name}" отправлен. ESP8266 применит его через ~5 сек.`
+        // });
         this.loadPresets();
       },
       error: (err) => {
@@ -177,11 +204,11 @@ export class SosnaComponent implements OnInit {
     this.ledService.activatePresetById(presetId).subscribe({
       next: () => {
         this.isLoading.set(false);
-        this.messageService.add({
-          severity: 'success',
-          summary: 'Успех',
-          detail: `Пресет #${presetId} активирован. ESP8266 применит его через ~5 сек.`
-        });
+        // this.messageService.add({
+        //   severity: 'success',
+        //   summary: 'Успех',
+        //   detail: `Пресет #${presetId} активирован. ESP8266 применит его через ~5 сек.`
+        // });
       },
       error: (err) => {
         this.isLoading.set(false);
@@ -219,11 +246,11 @@ export class SosnaComponent implements OnInit {
     }
 
     this.editingPresetId.set(presetId);
-    this.messageService.add({
-      severity: 'info',
-      summary: 'Редактирование',
-      detail: `Загружен пресет "${presetData.name}". Изменения будут применены к нему.`
-    });
+    // this.messageService.add({
+    //   severity: 'info',
+    //   summary: 'Редактирование',
+    //   detail: `Загружен пресет "${presetData.name}". Изменения будут применены к нему.`
+    // });
   }
 
   // Копирование пресета
@@ -257,11 +284,11 @@ export class SosnaComponent implements OnInit {
 
     this.ledService.deletePreset(presetId).subscribe({
       next: () => {
-        this.messageService.add({
-          severity: 'success',
-          summary: 'Удалено',
-          detail: `Пресет #${presetId} удален`
-        });
+        // this.messageService.add({
+        //   severity: 'success',
+        //   summary: 'Удалено',
+        //   detail: `Пресет #${presetId} удален`
+        // });
         
         // Если мы редактировали этот пресет, сбрасываем режим
         if (this.editingPresetId() === presetId) {

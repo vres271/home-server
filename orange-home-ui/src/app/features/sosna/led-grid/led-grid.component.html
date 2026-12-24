@@ -1,0 +1,10 @@
+<div class="led-grid" [class.all-selected]="isAllSelected()">
+    @for (item of renderedLeds(); track item.id) {
+        <app-led-cell
+            [id]="item.id"
+            [color]="item.color"
+            [isSelected]="isSelected(item.id)"
+            (toggleSelect)="toggleSelect.emit($event)">
+        </app-led-cell>
+    }
+</div>
