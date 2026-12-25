@@ -11,11 +11,13 @@ import {
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { LedData, LedFrame } from '../../../core/models/led.model';
+import { InputNumberModule } from 'primeng/inputnumber';
+import { StepperInputComponent } from '../../../shared/stepper-input/stepper-input.component';
 
 @Component({
   selector: 'app-timeline-editor',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, InputNumberModule, StepperInputComponent ],
   templateUrl: './timeline-editor.component.html',
   styleUrl: './timeline-editor.component.css',
   changeDetection: ChangeDetectionStrategy.OnPush
@@ -26,6 +28,30 @@ export class TimelineEditorComponent {
   readonly framesChange = output<LedData[]>();
 
   readonly trackRef = viewChild<ElementRef<HTMLElement>>('timelineTrack');
+
+  // Адаптивный шаг для ФАЗЫ (учитываем отрицательные значения через Math.abs)
+  readonly phaseStep = computed(() => {
+    const val = Math.abs(this.masterLed()?.phase_ms ?? 0);
+    if (val < 100) return 1;
+    if (val < 1000) return 10;
+    return 50;
+  });
+
+  // Адаптивный шаг для ВРЕМЕНИ КАДРА
+  readonly frameTimeStep = computed(() => {
+    const val = this.activeFrame()?.t ?? 0;
+    if (val < 100) return 1;
+    if (val < 1000) return 10;
+    return 50;
+  });
+
+  // Адаптивный шаг для ДЛИТЕЛЬНОСТИ ЦИКЛА
+  readonly loopDurationStep = computed(() => {
+    const val = this.masterLed()?.loop_duration_ms ?? 5000;
+    if (val < 500) return 10;
+    if (val < 2000) return 50;
+    return 100;
+  });
 
   readonly colorPresets = [
     { name: 'Выкл', hex: '#000000' },
@@ -247,6 +273,24 @@ export class TimelineEditorComponent {
 
     this.selectedFrameT.set(targetT);
     this.framesChange.emit(newLeds);
+  }
+
+  // Переключение на предыдущий (-1) или следующий (+1) кадр по кругу
+  selectAdjacentFrame(direction: -1 | 1): void {
+    const frames = this.sortedFrames();
+    if (frames.length === 0) return;
+
+    const currentT = this.selectedFrameT();
+    const currentIndex = frames.findIndex(f => f.t === currentT);
+
+    if (currentIndex === -1) {
+      this.selectedFrameT.set(frames[0].t);
+      return;
+    }
+
+    // Циклический переход: крайний правый -> крайний левый, и наоборот
+    const nextIndex = (currentIndex + direction + frames.length) % frames.length;
+    this.selectedFrameT.set(frames[nextIndex].t);
   }
 
   onPhaseChange(newPhase: number) {

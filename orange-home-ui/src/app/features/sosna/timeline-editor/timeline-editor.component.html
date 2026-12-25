@@ -1,41 +1,35 @@
 @if (masterLed(); as led) {
   <div class="timeline-container">
-    <!-- Шапка с настройкой цикла, фазы и утилитами -->
+    <!-- Шапка: Цикл + Фаза + иконка Зациклить в одну строку -->
     <div class="timeline-header">
-      <!-- <div class="header-info">
-        <span class="badge-count">Выбрано диодов: <strong>{{ selectedCount() }}</strong></span>
-        <span class="hint-text">Клик по полосе — добавить кадр • Тяните маркер — сдвинуть</span>
-      </div> -->
-
       <div class="header-actions">
         <div class="header-inputs">
-          <label class="duration-control" title="Общая длительность анимации диода">
+          <div class="duration-control" title="Общая длительность анимации диода">
             <span>Цикл (мс):</span>
-            <input 
-              type="number" 
-              step="100" 
-              min="100" 
-              [ngModel]="led.loop_duration_ms" 
-              (ngModelChange)="onLoopDurationChange($event)">
-          </label>
+            <app-stepper-input
+              [value]="led.loop_duration_ms"
+              [min]="100"
+              (valueChange)="onLoopDurationChange($event)">
+            </app-stepper-input>
+          </div>
 
-          <label class="duration-control" title="Сдвиг таймлайна относительно предыдущего диода (мс)">
+          <div class="duration-control" title="Сдвиг таймлайна относительно предыдущего диода (мс)">
             <span>Фаза (мс):</span>
-            <input 
-              type="number" 
-              step="50" 
-              [ngModel]="led.phase_ms ?? 0" 
-              (ngModelChange)="onPhaseChange($event)">
-          </label>
+            <app-stepper-input
+              [value]="led.phase_ms ?? 0"
+              (valueChange)="onPhaseChange($event)">
+            </app-stepper-input>
+          </div>
         </div>
 
         @if (sortedFrames().length > 0) {
           <button 
             type="button" 
-            class="btn-secondary" 
+            class="btn-secondary btn-icon" 
             (click)="makeSeamlessLoop()"
-            title="Скопировать цвет первого кадра в конец для плавного перехода">
-            <i class="pi pi-sync"></i> Зациклить
+            pTooltip="Зациклить (скопировать первый кадр в конец)"
+            tooltipPosition="top">
+            <i class="pi pi-sync"></i>
           </button>
         }
       </div>
@@ -110,30 +104,44 @@
         <div class="inspector-bottom-row">
           <div class="inspector-group time-group">
             <label>Время (мс):</label>
-            <input
-              type="number"
-              class="time-input"
-              step="10"
-              min="0"
-              [max]="led.loop_duration_ms"
-              [ngModel]="frame.t"
-              (ngModelChange)="onTimeInputChange($event)">
+            <div class="time-nav-controls">
+              <button
+                type="button"
+                class="btn-secondary btn-nav"
+                [disabled]="sortedFrames().length < 2"
+                (click)="selectAdjacentFrame(-1)"
+                pTooltip="Предыдущий кадр"
+                tooltipPosition="top">
+                <i class="pi pi-chevron-left"></i>
+              </button>
+
+              <app-stepper-input
+                [value]="frame.t"
+                [min]="0"
+                [max]="led.loop_duration_ms"
+                (valueChange)="onTimeInputChange($event)">
+              </app-stepper-input>
+
+              <button
+                type="button"
+                class="btn-secondary btn-nav"
+                [disabled]="sortedFrames().length < 2"
+                (click)="selectAdjacentFrame(1)"
+                pTooltip="Следующий кадр"
+                tooltipPosition="top">
+                <i class="pi pi-chevron-right"></i>
+              </button>
+            </div>
           </div>
 
           <div class="inspector-actions">
             <button
               type="button"
-              class="btn-danger"
+              class="btn-danger btn-icon"
               (click)="onDeleteFrame(frame.t)"
-              title="Удалить этот ключевой кадр">
-              <i class="pi pi-trash"></i> Удалить
-            </button>
-            <button
-              type="button"
-              class="btn-ghost"
-              (click)="selectedFrameT.set(null)"
-              title="Снять выделение">
-              <i class="pi pi-times"></i>
+              pTooltip="Удалить этот ключевой кадр"
+              tooltipPosition="top">
+              <i class="pi pi-trash"></i>
             </button>
           </div>
         </div>
