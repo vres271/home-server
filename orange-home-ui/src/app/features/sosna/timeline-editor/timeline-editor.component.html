@@ -2,10 +2,10 @@
   <div class="timeline-container">
     <!-- Шапка с настройкой цикла, фазы и утилитами -->
     <div class="timeline-header">
-      <div class="header-info">
+      <!-- <div class="header-info">
         <span class="badge-count">Выбрано диодов: <strong>{{ selectedCount() }}</strong></span>
         <span class="hint-text">Клик по полосе — добавить кадр • Тяните маркер — сдвинуть</span>
-      </div>
+      </div> -->
 
       <div class="header-actions">
         <div class="header-inputs">
@@ -139,14 +139,14 @@
         </div>
       </div>
     } @else {
-      <div class="inspector-placeholder">
+      <!-- <div class="inspector-placeholder">
         Выберите маркер на шкале для настройки цвета или кликните в пустое место, чтобы создать новый.
-      </div>
+      </div> -->
     }
   </div>
 } @else {
-  <div class="empty-state">
+  <!-- <div class="empty-state">
     <i class="pi pi-mouse-pointer"></i>
     <span>Выберите хотя бы один диод на сетке, чтобы редактировать его таймлайн.</span>
-  </div>
+  </div> -->
 }

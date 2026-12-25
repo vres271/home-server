@@ -8,7 +8,7 @@
           [class.border-primary]="activePresetId() === preset.id"
           [class.border-1]="activePresetId() === preset.id">
           
-          <!-- Левая часть: Квадратное превью-кнопка Play + Название и дата -->
+          <!-- Левая часть: Квадратное превью-кнопка Play + кликабельное Название и дата -->
           <div class="flex align-items-center gap-3 overflow-hidden flex-1 min-w-0">
             <app-preset-preview
               [leds]="preset.leds"
@@ -18,8 +18,12 @@
               (play)="apply.emit(preset.id)">
             </app-preset-preview>
 
-            <div class="flex flex-column overflow-hidden min-w-0">
-              <span class="font-semibold text-900 text-sm md:text-base white-space-nowrap overflow-hidden text-overflow-ellipsis">
+            <div 
+              class="flex flex-column overflow-hidden min-w-0 flex-1 cursor-pointer group"
+              pTooltip="Нажмите для редактирования"
+              tooltipPosition="top"
+              (click)="edit.emit(preset.id)">
+              <span class="font-semibold text-900 hover:text-primary transition-colors text-sm md:text-base white-space-nowrap overflow-hidden text-overflow-ellipsis">
                 {{ preset.name }}
               </span>
               <span class="text-xs text-500 white-space-nowrap overflow-hidden text-overflow-ellipsis mt-1">
