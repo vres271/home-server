@@ -14,9 +14,11 @@
 #define NUM_LEDS 200
 #define MAGIC_NUMBER 0x4C454431         // "LED1"
 
-// Ограничиваем макс. число кадров для экономии RAM ESP8266
-#define MAX_FRAMES 1500 
-#define BUFFER_SIZE (16 + (NUM_LEDS * 4) + (MAX_FRAMES * 7)) // ~11.5 КБ
+// Увеличиваем лимит кадров до 3000. 
+// Размер буфера: 12 (header) + 2400 (led table) + 21000 (frames) = 23 412 байт (~23 КБ)
+// Это безопасно для ESP8266 (остается ~15-20 КБ свободной RAM для Wi-Fi и стека)
+#define MAX_FRAMES 3000 
+#define BUFFER_SIZE (12 + (NUM_LEDS * 12) + (MAX_FRAMES * 7)) 
 
 // ================= БИНАРНЫЙ ПРОТОКОЛ =================
 #pragma pack(push, 1)
