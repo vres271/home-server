@@ -64,6 +64,27 @@ export class MediaDetailsComponent {
     return this.fullDetails.credits.cast.slice(0, 6);
   }
 
+  getOriginalTitle(): string | null {
+    const orig = this.fullDetails?.original_title || this.fullDetails?.original_name ||
+                 this.media.original_title || this.media.original_name;
+    // Показываем, только если отличается от основного русского заголовка
+    return orig && orig !== this.getTitle() ? orig : null;
+  }
+
+  getDirectors(): string[] {
+    if (this.media.media_type === 'movie') {
+      const crew = this.fullDetails?.credits?.crew;
+      if (!Array.isArray(crew)) return [];
+      return crew
+        .filter((person: any) => person.job === 'Director')
+        .map((person: any) => person.name);
+    }
+
+    // Для сериалов у TMDB создатели лежат в created_by
+    const creators = this.fullDetails?.created_by;
+    return Array.isArray(creators) ? creators.map((p: any) => p.name) : [];
+  }
+
   onSeasonChange(seasonNumber: number) {
     this.showEpisodes = false;
     this.episodes = [];

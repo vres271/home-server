@@ -54,10 +54,15 @@
     <!-- Контент ниже backdrop -->
     <div class="content-wrapper">
       <div class="info-col">
-        <h1 class="title mb-2">{{ getTitle() }}</h1>
+        <h1 class="title mb-1">{{ getTitle() }}</h1>
+
+        <!-- Оригинальное (английское) название -->
+        @if (getOriginalTitle(); as origTitle) {
+          <div class="text-lg text-500 font-medium mb-3">{{ origTitle }}</div>
+        }
 
         <div class="meta-row mb-4">
-          <!-- Первая строка: год, рейтинг, длительность (всегда вместе) -->
+          <!-- Первая строка: год, рейтинг, длительность -->
           <div class="flex flex-wrap gap-3 mb-2">
             <span class="flex align-items-center gap-1">
               <i class="pi pi-calendar text-500"></i> {{ getYear() }}
@@ -72,8 +77,18 @@
               </span>
             }
           </div>
+
+          <!-- Режиссёр / Создатели -->
+          @if (getDirectors().length > 0) {
+            <div class="text-sm mb-2">
+              <span class="text-500">
+                {{ media.media_type === 'movie' ? 'Режиссёр:' : 'Создатели:' }}
+              </span>
+              <span class="font-medium ml-1">{{ getDirectors().join(', ') }}</span>
+            </div>
+          }
           
-          <!-- Вторая строка: жанры (всегда отдельной строкой) -->
+          <!-- Жанры -->
           @if (fullDetails.genres && fullDetails.genres.length > 0) {
             <div class="flex flex-wrap gap-2">
               @for (genre of fullDetails.genres; track genre.id) {
@@ -83,7 +98,13 @@
           }
         </div>
 
-        <h3 class="text-xl font-semibold mb-2">Описание</h3>
+        <!-- Слоган (tagline) -->
+        @if (fullDetails.tagline) {
+          <blockquote class="m-0 mb-3 pl-3 font-italic text-600">
+            {{ fullDetails.tagline }}
+          </blockquote>
+        }
+
         <p class="overview text-500 line-height-3 mb-4">{{ fullDetails.overview || 'Описание отсутствует.' }}</p>
 
         @if (getTopCast().length > 0) {
