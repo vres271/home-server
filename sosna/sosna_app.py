@@ -2,6 +2,8 @@ import os
 import json
 import struct
 import logging
+import threading
+import urllib.request
 from datetime import datetime
 from flask import Flask, jsonify, request, send_file
 from waitress import serve
@@ -29,7 +31,8 @@ CONFIG = {
     "magic_number": 0x4C454431,  # "LED1"
     "storage_dir": os.path.join(HOME_DIR, "led-controller-storage"),
     "active_preset_file": "active_preset.bin",
-    "presets_meta_file": "presets.json"
+    "presets_meta_file": "presets.json",
+    "esp_ip_file": "esp_ip.txt"
 }
 
 os.makedirs(CONFIG["storage_dir"], exist_ok=True)
@@ -129,6 +132,52 @@ def save_preset(preset_id: int, leds_data: list, name: str):
         json.dump(meta, f, indent=2, ensure_ascii=False)
         
     log.info(f"Пресет {preset_id} ({name}) скомпилирован и активирован. Размер: {len(binary_data)} байт")
+    notify_esp_async(preset_id)
+
+def save_esp_ip(ip: str):
+    """Запоминает IP-адрес ESP8266, когда она запрашивает пресет."""
+    if not ip:
+        return
+    ip_path = os.path.join(CONFIG["storage_dir"], CONFIG["esp_ip_file"])
+    try:
+        current_ip = ""
+        if os.path.exists(ip_path):
+            with open(ip_path, "r", encoding="utf-8") as f:
+                current_ip = f.read().strip()
+        if current_ip != ip:
+            with open(ip_path, "w", encoding="utf-8") as f:
+                f.write(ip)
+            log.info(f"Обновлён IP-адрес ESP8266: {ip}")
+    except Exception as e:
+        log.error(f"Ошибка сохранения IP ESP: {e}")
+
+def get_esp_ip() -> str:
+    ip_path = os.path.join(CONFIG["storage_dir"], CONFIG["esp_ip_file"])
+    if os.path.exists(ip_path):
+        try:
+            with open(ip_path, "r", encoding="utf-8") as f:
+                return f.read().strip()
+        except Exception:
+            pass
+    return ""
+
+def notify_esp_async(preset_id: int):
+    """В фоновом потоке отправляет уведомление на ESP о новом пресете."""
+    esp_ip = get_esp_ip()
+    if not esp_ip:
+        log.warning("IP-адрес ESP8266 ещё неизвестен (дождитесь включения гирлянды)")
+        return
+
+    def _send():
+        url = f"http://{esp_ip}/notify?preset_id={preset_id}"
+        try:
+            req = urllib.request.Request(url, method="POST")
+            with urllib.request.urlopen(req, timeout=2) as resp:
+                log.info(f"Уведомление на ESP ({esp_ip}) отправлено: HTTP {resp.status}")
+        except Exception as e:
+            log.warning(f"Не удалось уведомить ESP ({esp_ip}): {e}")
+
+    threading.Thread(target=_send, daemon=True).start()
 
 # ==========================================
 # 5. API РОУТЫ (Flask)
@@ -136,12 +185,14 @@ def save_preset(preset_id: int, leds_data: list, name: str):
 
 @app.route('/api/led/active-preset', methods=['GET'])
 def get_active_preset():
-    """Эндпоинт для ESP8266. Отдает бинарный файл активного пресета."""
+    """Эндпоинт для ESP8266. Отдает бинарный файл и запоминает IP контроллера."""
+    # Учитываем заголовки Nginx, если запрос идёт через прокси
+    client_ip = request.headers.get("X-Real-IP") or request.headers.get("X-Forwarded-For", "").split(",")[0].strip() or request.remote_addr
+    save_esp_ip(client_ip)
+
     active_path = os.path.join(CONFIG["storage_dir"], CONFIG["active_preset_file"])
-    
     if not os.path.exists(active_path):
         log.warning("Активный пресет не найден, генерирую пустой валидный бинарник")
-        # 🆕 Передаем только preset_id и пустой список
         empty_binary = compile_to_binary(0, [])
         with open(active_path, "wb") as f:
             f.write(empty_binary)

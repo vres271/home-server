@@ -97,20 +97,26 @@ bool applyLoadedBuffer() {
 
 // ================= СЕТЬ =================
 AsyncWebServer server(80);
-unsigned long lastFetchAttempt = 0;
+volatile bool needFetchPreset = true; // true при старте -> скачает пресет сразу после подключения к Wi-Fi
+uint32_t expectedPresetId = 0;
+unsigned long lastRetryAttempt = 0;
 
 void fetchPresetFromOrangePi() {
+    if (!needFetchPreset) return;
+
+    // Если сеть моргнула и загрузка не удалась, повторяем не чаще раза в 3 секунды
     unsigned long now = millis();
-    if (now - lastFetchAttempt < 5000) return; 
-    lastFetchAttempt = now;
+    if (now - lastRetryAttempt < 3000) return;
+    lastRetryAttempt = now;
 
     HTTPClient http;
     WiFiClient client;
     
     String url = "http://" + String(ORANGE_PI_IP) + "/api/led/active-preset?nocache=" + String(now);
+    Serial.println("[NET] Fetching preset from Orange Pi...");
     
     http.begin(client, url);
-    http.setTimeout(1000);
+    http.setTimeout(1500);
     
     int httpCode = http.GET();
     if (httpCode == HTTP_CODE_OK) {
@@ -120,9 +126,13 @@ void fetchPresetFromOrangePi() {
             size_t bytesRead = stream->readBytes(presetBuffer, payloadSize);
 
             if (bytesRead == (size_t)payloadSize) {
-                applyLoadedBuffer();
+                if (applyLoadedBuffer()) {
+                    needFetchPreset = false; // Успешно скачали, больше не опрашиваем до следующего /notify
+                }
             }
         }
+    } else {
+        Serial.printf("[NET] Fetch failed, HTTP code: %d\n", httpCode);
     }
     http.end();
 }
@@ -267,6 +277,21 @@ void setup() {
 
     server.onNotFound([](AsyncWebServerRequest *request) {
         request->send(404, "text/plain", "Not Found");
+    });
+
+    server.on("/notify", HTTP_POST, [](AsyncWebServerRequest *request) {
+        if (request->hasParam("preset_id")) {
+            expectedPresetId = strtoul(request->getParam("preset_id")->value().c_str(), NULL, 10);
+            Serial.printf("[NET] Push notification received! New preset_id: %lu\n", expectedPresetId);
+        } else {
+            Serial.println("[NET] Push notification received!");
+        }
+        
+        // Ставим флаг, чтобы основной loop() скачал новый пресет
+        needFetchPreset = true;
+        lastRetryAttempt = 0; // Сбрасываем задержку повтора, чтобы скачать мгновенно
+        
+        request->send(200, "text/plain", "OK");
     });
 
     server.begin();
