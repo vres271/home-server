@@ -1,0 +1,37 @@
+.preset-preview-btn {
+  display: grid;
+  background: #121215;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.preset-preview-btn:hover {
+  transform: scale(1.04);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.35);
+}
+
+.preset-preview-btn:active {
+  transform: scale(0.97);
+}
+
+.preview-cell {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.play-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.25);
+  opacity: 0.75;
+  transition: opacity 0.15s ease, background 0.15s ease;
+}
+
+.preset-preview-btn:hover .play-overlay {
+  opacity: 1;
+  background: rgba(0, 0, 0, 0.45);
+}
+
+.play-overlay i {
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9);
+}

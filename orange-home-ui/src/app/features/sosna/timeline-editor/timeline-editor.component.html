@@ -1,0 +1,160 @@
+@if (masterLed(); as led) {
+  <div class="timeline-container">
+    <!-- Шапка: Цикл + Фаза + иконка Зациклить в одну строку -->
+    <div class="timeline-header">
+      <div class="header-actions">
+        <div class="header-inputs">
+          <div class="duration-control" title="Общая длительность анимации диода">
+            <span>Цикл (мс):</span>
+            <app-stepper-input
+              [value]="led.loop_duration_ms"
+              [min]="100"
+              (valueChange)="onLoopDurationChange($event)">
+            </app-stepper-input>
+          </div>
+
+          <div class="duration-control" title="Сдвиг таймлайна относительно предыдущего диода (мс)">
+            <span>Фаза (мс):</span>
+            <app-stepper-input
+              [value]="led.phase_ms ?? 0"
+              (valueChange)="onPhaseChange($event)">
+            </app-stepper-input>
+          </div>
+        </div>
+
+        @if (sortedFrames().length > 0) {
+          <button 
+            type="button" 
+            class="btn-secondary btn-icon" 
+            (click)="makeSeamlessLoop()"
+            pTooltip="Зациклить (скопировать первый кадр в конец)"
+            tooltipPosition="top">
+            <i class="pi pi-sync"></i>
+          </button>
+        }
+      </div>
+    </div>
+
+    <!-- Полоса таймлайна -->
+    <div class="track-wrapper">
+      <div 
+        #timelineTrack
+        class="timeline-track" 
+        [style.background]="gradientBackground()"
+        (pointermove)="onTrackPointerMove($event)"
+        (pointerup)="onTrackPointerUp($event)"
+        (pointercancel)="onTrackPointerUp($event)"
+        (click)="onTrackClick($event)">
+        
+        @for (frame of sortedFrames(); track $index) {
+          <div 
+            class="timeline-marker" 
+            [style.left.%]="(frame.t / led.loop_duration_ms) * 100"
+            [class.active]="selectedFrameT() === frame.t"
+            (pointerdown)="onMarkerPointerDown(frame.t, $event)"
+            (click)="$event.stopPropagation()">
+            
+            <span 
+              class="marker-dot" 
+              [style.background-color]="rgbToHex(frame.r, frame.g, frame.b)">
+            </span>
+            <span class="marker-tooltip">{{ frame.t }}мс</span>
+          </div>
+        }
+      </div>
+
+      <!-- Линейка времени -->
+      <div class="timeline-ruler">
+        <span>0 мс</span>
+        <span>{{ led.loop_duration_ms * 0.25 | number:'1.0-0' }} мс</span>
+        <span>{{ led.loop_duration_ms * 0.5 | number:'1.0-0' }} мс</span>
+        <span>{{ led.loop_duration_ms * 0.75 | number:'1.0-0' }} мс</span>
+        <span>{{ led.loop_duration_ms }} мс</span>
+      </div>
+    </div>
+
+    <!-- Стационарная панель редактирования выбранного кадра -->
+    @if (activeFrame(); as frame) {
+      <div class="frame-inspector">
+
+        <div class="inspector-group">
+          <label>Цвет кадра:</label>
+          <div class="color-controls">
+            <input
+              type="color"
+              class="color-picker-input"
+              [value]="rgbToHex(frame.r, frame.g, frame.b)"
+              (input)="onColorChange($any($event.target).value)">
+            
+            <div class="preset-swatches">
+              @for (preset of colorPresets; track preset.hex) {
+                <button
+                  type="button"
+                  class="swatch-btn"
+                  [style.background-color]="preset.hex"
+                  [title]="preset.name"
+                  (click)="onColorChange(preset.hex)">
+                </button>
+              }
+            </div>
+          </div>
+        </div>
+
+        <!-- Общая строка для Времени и кнопок действий -->
+        <div class="inspector-bottom-row">
+          <div class="inspector-group time-group">
+            <label>Время (мс):</label>
+            <div class="time-nav-controls">
+              <button
+                type="button"
+                class="btn-secondary btn-nav"
+                [disabled]="sortedFrames().length < 2"
+                (click)="selectAdjacentFrame(-1)"
+                pTooltip="Предыдущий кадр"
+                tooltipPosition="top">
+                <i class="pi pi-chevron-left"></i>
+              </button>
+
+              <app-stepper-input
+                [value]="frame.t"
+                [min]="0"
+                [max]="led.loop_duration_ms"
+                (valueChange)="onTimeInputChange($event)">
+              </app-stepper-input>
+
+              <button
+                type="button"
+                class="btn-secondary btn-nav"
+                [disabled]="sortedFrames().length < 2"
+                (click)="selectAdjacentFrame(1)"
+                pTooltip="Следующий кадр"
+                tooltipPosition="top">
+                <i class="pi pi-chevron-right"></i>
+              </button>
+            </div>
+          </div>
+
+          <div class="inspector-actions">
+            <button
+              type="button"
+              class="btn-danger btn-icon"
+              (click)="onDeleteFrame(frame.t)"
+              pTooltip="Удалить этот ключевой кадр"
+              tooltipPosition="top">
+              <i class="pi pi-trash"></i>
+            </button>
+          </div>
+        </div>
+      </div>
+    } @else {
+      <!-- <div class="inspector-placeholder">
+        Выберите маркер на шкале для настройки цвета или кликните в пустое место, чтобы создать новый.
+      </div> -->
+    }
+  </div>
+} @else {
+  <!-- <div class="empty-state">
+    <i class="pi pi-mouse-pointer"></i>
+    <span>Выберите хотя бы один диод на сетке, чтобы редактировать его таймлайн.</span>
+  </div> -->
+}

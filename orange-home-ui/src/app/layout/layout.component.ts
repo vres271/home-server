@@ -26,6 +26,7 @@ export class LayoutComponent {
   readonly menuItems = [
     { label: 'Главная', icon: 'pi pi-home', routerLink: ['/dashboard'] },
     { label: 'Торренты', icon: 'pi pi-download', routerLink: ['/torrents'] },
+    { label: 'Сосна', icon: 'pi pi-star', routerLink: ['/sosna'] },
     { label: 'Настройки', icon: 'pi pi-cog', routerLink: ['/settings'] }
   ];
 

@@ -1,14 +1,14 @@
 // Задаем значения по умолчанию или берем из переменных окружения
 
 // Orange
-// const HOST = process.env.PROXY_HOST || '192.168.0.150';
-// const BASE_PORT = process.env.BASE_PORT ?? '';
-// const QBIT_PORT = process.env.QBIT_PORT ?? '8080';
+const HOST = process.env.PROXY_HOST || '192.168.0.150';
+const BASE_PORT = process.env.BASE_PORT ?? '';
+const QBIT_PORT = process.env.QBIT_PORT ?? '8080';
 
 // Android + Termux
-const HOST = process.env.PROXY_HOST || '192.168.0.121';
-const BASE_PORT = process.env.BASE_PORT ?? '8888';
-const QBIT_PORT = process.env.QBIT_PORT ?? '8888';
+// const HOST = process.env.PROXY_HOST || '192.168.0.121';
+// const BASE_PORT = process.env.BASE_PORT ?? '8888';
+// const QBIT_PORT = process.env.QBIT_PORT ?? '8888';
 
 const BASE_HOST_WITH_PORT = BASE_PORT ? `${HOST}:${BASE_PORT}` : HOST;
 const BASE_TARGET = `http://${BASE_HOST_WITH_PORT}`;

@@ -1,0 +1,19 @@
+   [Unit]
+   Description=Sosna LED Controller API (Flask)
+   After=network.target
+
+   [Service]
+   Type=simple
+   # Если используете виртуальное окружение, укажите путь к нему, например:
+   # ExecStart=/opt/sosna/.venv/bin/python /opt/sosna/sosna_app.py
+   # Если системный python:
+   ExecStart=/opt/sosna/.venv/bin/python /opt/sosna/sosna_app.py
+   WorkingDirectory=/opt/sosna
+   User=root
+   Restart=always
+   RestartSec=5
+   StandardOutput=journal
+   StandardError=journal
+
+   [Install]
+   WantedBy=multi-user.target

@@ -1,0 +1,20 @@
+<button
+  type="button"
+  class="preset-preview-btn border-round overflow-hidden p-0 border-1 surface-border cursor-pointer relative flex-shrink-0"
+  [style.width.px]="sizePx()"
+  [style.height.px]="sizePx()"
+  [style.grid-template-columns]="'repeat(' + cols() + ', 1fr)'"
+  [style.grid-template-rows]="'repeat(' + rows() + ', 1fr)'"
+  pTooltip="Применить на гирлянду"
+  tooltipPosition="top"
+  (click)="play.emit()">
+  
+  @for (color of gridColors(); track $index) {
+    <span class="preview-cell" [style.background-color]="color"></span>
+  }
+
+  <!-- Полупрозрачный оверлей с иконкой Play -->
+  <span class="play-overlay flex align-items-center justify-content-center">
+    <i class="pi pi-play text-white text-lg"></i>
+  </span>
+</button>
