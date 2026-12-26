@@ -37,68 +37,51 @@
     <!-- Год от -->
     <div class="col-6 md:col-3 lg:col-2">
       <label class="block text-sm font-medium mb-1">Год от</label>
-      <p-inputNumber
-        [(ngModel)]="yearFrom"
+      <app-stepper-input
+        [value]="yearFrom"
         [min]="1900"
         [max]="currentYear"
-        [useGrouping]="false"
+        [step]="1"
+        [allowEmpty]="true"
+        [defaultValue]="currentYear - 10"
         placeholder="2016"
-        showButtons="true"
-        buttonLayout="horizontal"
-        decrementButtonClass="p-button-outlined"
-        incrementButtonClass="p-button-outlined"
-        incrementButtonIcon="pi pi-plus"
-        decrementButtonIcon="pi pi-minus"
-        (onFocus)="setDefaultYearFrom()"
-        styleClass="w-full"
-        inputStyleClass="w-full">
-      </p-inputNumber>
+        (valueChange)="onYearFromChange($event)"
+        (focused)="setDefaultYearFrom()">
+      </app-stepper-input>
     </div>
 
     <!-- Год до -->
     <div class="col-6 md:col-3 lg:col-2">
       <label class="block text-sm font-medium mb-1">Год до</label>
-      <p-inputNumber
-        [(ngModel)]="yearTo"
+      <app-stepper-input
+        [value]="yearTo"
         [min]="1900"
         [max]="currentYear"
-        [useGrouping]="false"
+        [step]="1"
+        [allowEmpty]="true"
+        [defaultValue]="currentYear"
         placeholder="2026"
-        showButtons="true"
-        buttonLayout="horizontal"
-        decrementButtonClass="p-button-outlined"
-        incrementButtonClass="p-button-outlined"
-        incrementButtonIcon="pi pi-plus"
-        decrementButtonIcon="pi pi-minus"
-        (onFocus)="setDefaultYearTo()"
-        styleClass="w-full"
-        inputStyleClass="w-full">
-      </p-inputNumber>
+        (valueChange)="onYearToChange($event)"
+        (focused)="setDefaultYearTo()">
+      </app-stepper-input>
     </div>
 
     <!-- Рейтинг -->
     <div class="col-6 md:col-3 lg:col-2">
       <label class="block text-sm font-medium mb-1">Рейтинг ≥</label>
-      <p-inputNumber
-        [(ngModel)]="minRating"
+      <app-stepper-input
+        [value]="minRating"
         [min]="0"
         [max]="10"
-        [step]="0.5"
-        mode="decimal"
-        [minFractionDigits]="1"
-        [maxFractionDigits]="1"
+        [step]="0.1"
+        [allowEmpty]="true"
+        [defaultValue]="7.0"
         placeholder="7.0"
-        showButtons="true"
-        buttonLayout="horizontal"
-        decrementButtonClass="p-button-outlined"
-        incrementButtonClass="p-button-outlined"
-        incrementButtonIcon="pi pi-plus"
-        decrementButtonIcon="pi pi-minus"
-        (onFocus)="setDefaultRating()"
-        styleClass="w-full"
-        inputStyleClass="w-full">
-      </p-inputNumber>
+        (valueChange)="onRatingChange($event)"
+        (focused)="setDefaultRating()">
+      </app-stepper-input>
     </div>
+
 
     <!-- Жанры -->
     <div class="col-12 md:col-6 lg:col-4">
@@ -109,11 +92,12 @@
       <p-multiSelect
         [options]="genreOptions"
         [(ngModel)]="selectedGenreIds"
-        placeholder="Выберите жанры" 
+        placeholder="Выберите жанры"
         display="chip"
         [showClear]="true"
-        [filter]="true"
-        filterPlaceholder="Поиск жанра..."
+        [filter]="false"
+        [showToggleAll]="false"
+        (onPanelShow)="onMultiSelectShow()"
         styleClass="w-full"
         [disabled]="genresLoading">
       </p-multiSelect>
@@ -127,7 +111,7 @@
         [(ngModel)]="selectedCountryCode"
         placeholder="Выберите страну"
         [showClear]="true"
-        [filter]="true"
+        [filter]="false"
         filterPlaceholder="Поиск страны..."
         styleClass="w-full">
       </p-select>

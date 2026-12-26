@@ -238,7 +238,7 @@ export class TimelineEditorComponent {
 
   // --- РЕДАКТИРОВАНИЕ КАДРОВ И ЦИКЛА ---
 
-  onLoopDurationChange(newDuration: number) {
+  onLoopDurationChange(newDuration: number | null) {
     if (!newDuration || newDuration < 100) return;
     const selectedIds = this.selectedIds();
 
@@ -251,7 +251,7 @@ export class TimelineEditorComponent {
     this.framesChange.emit(newLeds);
   }
 
-  onTimeInputChange(newT: number) {
+  onTimeInputChange(newT: number | null) {
     const oldT = this.selectedFrameT();
     const master = this.masterLed();
     if (oldT === null || !master || newT === null || newT < 0 || newT > master.loop_duration_ms) return;
@@ -293,7 +293,7 @@ export class TimelineEditorComponent {
     this.selectedFrameT.set(frames[nextIndex].t);
   }
 
-  onPhaseChange(newPhase: number) {
+  onPhaseChange(newPhase: number | null) {
     if (newPhase === null || newPhase === undefined || isNaN(newPhase)) return;
     const selectedIds = this.selectedIds();
 

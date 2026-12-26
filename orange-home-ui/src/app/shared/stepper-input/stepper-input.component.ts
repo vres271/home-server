@@ -2,6 +2,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   OnDestroy,
+  computed,
   input,
   output
 } from '@angular/core';
@@ -19,7 +20,7 @@ import { InputTextModule } from 'primeng/inputtext';
         type="button"
         class="stepper-btn left"
         tabindex="-1"
-        [disabled]="min() !== null && value() <= min()!"
+        [disabled]="value() !== null && min() !== null && value()! <= min()!"
         (pointerdown)="startHold(-1, $event)"
         (pointerup)="stopHold()"
         (pointerleave)="stopHold()"
@@ -30,17 +31,20 @@ import { InputTextModule } from 'primeng/inputtext';
       <input
         pInputText
         type="number"
-        inputmode="numeric"
+        [attr.inputmode]="isDecimal() ? 'decimal' : 'numeric'"
+        [attr.step]="step() ?? 'any'"
+        [placeholder]="placeholder()"
         class="stepper-field"
         [ngModel]="value()"
         (ngModelChange)="onManualInput($event)"
+        (focus)="onFocus()"
         (blur)="onBlur($event)" />
 
       <button
         type="button"
         class="stepper-btn right"
         tabindex="-1"
-        [disabled]="max() !== null && value() >= max()!"
+        [disabled]="value() !== null && max() !== null && value()! >= max()!"
         (pointerdown)="startHold(1, $event)"
         (pointerup)="stopHold()"
         (pointerleave)="stopHold()"
@@ -77,7 +81,7 @@ import { InputTextModule } from 'primeng/inputtext';
       cursor: pointer;
       padding: 0;
       flex-shrink: 0;
-      touch-action: manipulation; /* Убирает задержку тапа 300мс и случайный зум на iOS/Android */
+      touch-action: manipulation;
       user-select: none;
     }
 
@@ -110,6 +114,11 @@ import { InputTextModule } from 'primeng/inputtext';
       -moz-appearance: textfield;
     }
 
+    .stepper-field::placeholder {
+      color: var(--text-color-secondary, #71717a);
+      opacity: 0.7;
+    }
+
     .stepper-field::-webkit-outer-spin-button,
     .stepper-field::-webkit-inner-spin-button {
       -webkit-appearance: none;
@@ -119,10 +128,21 @@ import { InputTextModule } from 'primeng/inputtext';
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class StepperInputComponent implements OnDestroy {
-  readonly value = input.required<number>();
+  readonly value = input.required<number | null>();
   readonly min = input<number | null>(null);
   readonly max = input<number | null>(null);
-  readonly valueChange = output<number>();
+  readonly step = input<number | null>(null);
+  readonly placeholder = input<string>('');
+  readonly defaultValue = input<number | null>(null);
+  readonly allowEmpty = input<boolean>(false);
+
+  readonly valueChange = output<number | null>();
+  readonly focused = output<void>();
+
+  readonly isDecimal = computed(() => {
+    const s = this.step();
+    return s !== null && !Number.isInteger(s);
+  });
 
   private holdTimeout: any;
   private holdInterval: any;
@@ -132,13 +152,17 @@ export class StepperInputComponent implements OnDestroy {
   }
 
   startHold(direction: 1 | -1, event: PointerEvent): void {
-    // Предотвращаем перехват фокуса, чтобы клавиатура на телефоне НЕ открывалась!
     event.preventDefault();
     this.stopHold();
 
+    // Если поле было пустым (null) — при первом клике по +/- активируем дефолтное значение
+    if (this.value() === null && this.defaultValue() !== null) {
+      this.valueChange.emit(this.defaultValue()!);
+      return;
+    }
+
     this.changeByStep(direction);
 
-    // Если палец удерживается дольше 400 мс — запускаем плавный автоповтор
     this.holdTimeout = setTimeout(() => {
       this.holdInterval = setInterval(() => {
         this.changeByStep(direction);
@@ -153,15 +177,20 @@ export class StepperInputComponent implements OnDestroy {
 
   private changeByStep(direction: 1 | -1): void {
     const current = this.value() ?? 0;
-    const absVal = Math.abs(current);
+    const explicitStep = this.step();
 
-    // Динамический шаг: < 100 -> 1, иначе -> 10 (или 50 для больших чисел)
-    let step = 10;
-    if (absVal < 100 || (absVal === 100 && direction === -1 && current > 0)) {
-      step = 1;
+    let activeStep: number;
+    if (explicitStep !== null && explicitStep > 0) {
+      activeStep = explicitStep;
+    } else {
+      const absVal = Math.abs(current);
+      activeStep = 10;
+      if (absVal < 100 || (absVal === 100 && direction === -1 && current > 0)) {
+        activeStep = 1;
+      }
     }
 
-    let next = current + direction * step;
+    let next = this.roundToStepPrecision(current + direction * activeStep, activeStep);
     if (this.min() !== null) next = Math.max(this.min()!, next);
     if (this.max() !== null) next = Math.min(this.max()!, next);
 
@@ -170,8 +199,31 @@ export class StepperInputComponent implements OnDestroy {
     }
   }
 
+  private roundToStepPrecision(val: number, step: number): number {
+    const stepStr = step.toString();
+    const decimalPart = stepStr.includes('.') ? stepStr.split('.')[1] : '';
+    const precision = decimalPart.length;
+    if (precision === 0) {
+      return Math.round(val);
+    }
+    const factor = Math.pow(10, precision);
+    return Math.round(val * factor) / factor;
+  }
+
+  onFocus(): void {
+    if (this.value() === null && this.defaultValue() !== null) {
+      this.valueChange.emit(this.defaultValue()!);
+    }
+    this.focused.emit();
+  }
+
   onManualInput(val: number | null): void {
-    if (val === null || isNaN(val)) return;
+    if (val === null || val === undefined || isNaN(val)) {
+      if (this.allowEmpty()) {
+        this.valueChange.emit(null);
+      }
+      return;
+    }
     let clamped = val;
     if (this.min() !== null) clamped = Math.max(this.min()!, clamped);
     if (this.max() !== null) clamped = Math.min(this.max()!, clamped);
@@ -181,9 +233,13 @@ export class StepperInputComponent implements OnDestroy {
   onBlur(event: FocusEvent): void {
     const inputEl = event.target as HTMLInputElement;
     if (inputEl.value === '') {
-      const fallback = this.min() !== null ? this.min()! : 0;
-      inputEl.value = String(fallback);
-      this.valueChange.emit(fallback);
+      if (this.allowEmpty()) {
+        this.valueChange.emit(null);
+      } else {
+        const fallback = this.min() !== null ? this.min()! : 0;
+        inputEl.value = String(fallback);
+        this.valueChange.emit(fallback);
+      }
     }
   }
 }

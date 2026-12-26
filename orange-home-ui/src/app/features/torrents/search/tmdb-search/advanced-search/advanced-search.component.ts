@@ -20,6 +20,7 @@ import {
 } from '../../../../../core/models/tmdb.model';
 import { SelectModule } from 'primeng/select';
 import { PersonSearchComponent } from "./person-search/person-search.component";
+import { StepperInputComponent } from '../../../../../shared/stepper-input/stepper-input.component';
 
 interface SelectOption { label: string; value: any; }
 
@@ -36,7 +37,7 @@ interface CountryOption {
     CommonModule, FormsModule,
     InputTextModule, SelectModule, MultiSelectModule,
     InputNumberModule, ButtonModule, ChipModule,
-    PersonSearchComponent
+    PersonSearchComponent, StepperInputComponent
 ],
   templateUrl: './advanced-search.component.html',
   styleUrls: ['./advanced-search.component.css']
@@ -156,8 +157,27 @@ export class AdvancedSearchComponent implements OnInit, OnDestroy {
     this.cdr.markForCheck();
   }
 
+  onYearFromChange(value: number | null): void {
+    this.yearFrom = value;
+    this.cdr.markForCheck();
+  }
+
+  onYearToChange(value: number | null): void {
+    this.yearTo = value;
+    this.cdr.markForCheck();
+  }
+  
+  onMultiSelectShow(): void {
+    // Снимаем фокус со скрытого input PrimeNG, чтобы на смартфоне не выезжала клавиатура
+    const active = document.activeElement as HTMLElement | null;
+    if (active && active.tagName === 'INPUT') {
+      active.setAttribute('inputmode', 'none');
+      active.blur();
+    }
+  }
+
   onRatingChange(value: number | null): void {
-    this.minRating = value && value > 0 ? Math.min(value, 10) : 0;
+    this.minRating = value !== null && value > 0 ? Math.min(value, 10) : value;
     this.cdr.markForCheck();
   }
 
