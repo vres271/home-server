@@ -49,53 +49,53 @@ log = logging.getLogger("led-api")
 # ==========================================
 def compile_to_binary(preset_id: int, leds_data: list) -> bytes:
     """Компилирует JSON-таймлайн в бинарный формат для ESP8266."""
-    led_count = CONFIG["led_count"]
+    # Проверяем, является ли пресет сжатым (1 шаблонный диод с id == 0)
+    is_compressed = (len(leds_data) == 1 and leds_data[0].get("id") == 0)
+    effective_led_count = 1 if is_compressed else CONFIG["led_count"]
+
     frames_pool = bytearray()
-    
-    # Инициализируем таблицу диодов. Добавлено поле phase_ms (по умолчанию 0)
-    led_info = [{"start_index": 0, "frame_count": 0, "loop_duration_ms": 5000, "phase_ms": 0} for _ in range(led_count)]
+    led_info = [
+        {"start_index": 0, "frame_count": 0, "loop_duration_ms": 5000, "phase_ms": 0}
+        for _ in range(effective_led_count)
+    ]
     current_frame_idx = 0
 
     for led in leds_data:
         idx = led.get("id")
-        if not isinstance(idx, int) or idx < 0 or idx >= led_count:
+        if not isinstance(idx, int) or idx < 0 or idx >= effective_led_count:
             continue
-        
+
         frames = led.get("frames", [])
         if not frames:
             continue
 
         led_loop_duration = led.get("loop_duration_ms", 5000)
-        relative_phase = led.get("phase_ms", 0)  # 🆕 Просто берем относительный сдвиг из JSON
+        relative_phase = led.get("phase_ms", 0)
 
-        # Сортируем кадры по времени
         frames = sorted(frames, key=lambda x: x["t"])
 
-        # Записываем метаданные диода (сохраняем относительную фазу)
         led_info[idx]["start_index"] = current_frame_idx
         led_info[idx]["frame_count"] = len(frames)
         led_info[idx]["loop_duration_ms"] = led_loop_duration
         led_info[idx]["phase_ms"] = relative_phase
 
-        # Упаковываем кадры: uint32_t t, uint8_t r, uint8_t g, uint8_t b
         for f in frames:
             frames_pool.extend(struct.pack('<IBBB', f["t"], f["r"], f["g"], f["b"]))
-        
+
         current_frame_idx += len(frames)
 
     total_frames = current_frame_idx
 
-    # Формируем Header (12 байт: I, I, H, H)
-    header = struct.pack('<IIHH', CONFIG["magic_number"], preset_id, led_count, total_frames)
+    # В header теперь пишем effective_led_count (1 для сжатого пресета, 200 для обычного)
+    header = struct.pack('<IIHH', CONFIG["magic_number"], preset_id, effective_led_count, total_frames)
 
-    # 🆕 Формируем LED Table (12 байт на диод: H, H, I, I)
     led_table_bytes = bytearray()
     for info in led_info:
-        led_table_bytes.extend(struct.pack('<HHII', 
-            info["start_index"], 
-            info["frame_count"], 
+        led_table_bytes.extend(struct.pack('<HHII',
+            info["start_index"],
+            info["frame_count"],
             info["loop_duration_ms"],
-            info["phase_ms"]  # Относительный сдвиг
+            info["phase_ms"]
         ))
 
     return header + led_table_bytes + frames_pool

@@ -65,21 +65,48 @@ void buildGammaTable() {
     }
 }
 
+bool applyLoadedBuffer() {
+    const PresetHeader* header = (const PresetHeader*)presetBuffer;
+    bool isValidCount = (header->led_count == NUM_LEDS || header->led_count == 1);
+
+    if (header->magic != MAGIC_NUMBER || !isValidCount) {
+        Serial.println("[NET] Error: Invalid binary header");
+        return false;
+    }
+
+    // Всегда пересчитываем кумулятивную фазу, так как presetBuffer только что перезаписан из сети!
+    if (header->led_count == NUM_LEDS) {
+        LedInfo* ledTable = (LedInfo*)(presetBuffer + sizeof(PresetHeader));
+        uint32_t current_phase = 0;
+        for (int i = 0; i < NUM_LEDS; i++) {
+            current_phase += ledTable[i].phase_ms;
+            ledTable[i].phase_ms = current_phase;
+        }
+    }
+
+    // Сбрасываем startTime только если пришёл действительно новый пресет
+    if (!hasPreset || header->preset_id != currentPresetId) {
+        hasPreset = true;
+        currentPresetId = header->preset_id;
+        startTime = millis();
+        Serial.printf("[NET] Preset %lu loaded (mode: %u led_info)!\n", currentPresetId, header->led_count);
+    }
+
+    return true;
+}
+
 // ================= СЕТЬ =================
 AsyncWebServer server(80);
 unsigned long lastFetchAttempt = 0;
 
 void fetchPresetFromOrangePi() {
     unsigned long now = millis();
-    // Опрашиваем сервер каждые 5 секунд
     if (now - lastFetchAttempt < 5000) return; 
     lastFetchAttempt = now;
 
     HTTPClient http;
     WiFiClient client;
     
-    // ДОБАВЛЕНО: ?nocache=... чтобы заставить ESP и Nginx всегда скачивать свежий файл, 
-    // а не брать его из кэша
     String url = "http://" + String(ORANGE_PI_IP) + "/api/led/active-preset?nocache=" + String(now);
     
     http.begin(client, url);
@@ -92,29 +119,8 @@ void fetchPresetFromOrangePi() {
             WiFiClient* stream = http.getStreamPtr();
             size_t bytesRead = stream->readBytes(presetBuffer, payloadSize);
 
-            if (bytesRead == payloadSize) {
-                const PresetHeader* header = (const PresetHeader*)presetBuffer;
-                if (header->magic == MAGIC_NUMBER && header->led_count == NUM_LEDS) {
-                    
-                    // 🆕 ОДНОКРАТНЫЙ расчет кумулятивной фазы при загрузке пресета
-                    // Мы модифицируем данные прямо в presetBuffer, чтобы renderFrame работал максимально быстро
-                    LedInfo* ledTable = (LedInfo*)(presetBuffer + sizeof(PresetHeader));
-                    uint32_t current_phase = 0;
-                    for (int i = 0; i < header->led_count; i++) {
-                        current_phase += ledTable[i].phase_ms;
-                        ledTable[i].phase_ms = current_phase; // Перезаписываем относительную на абсолютную
-                    }
-
-                    // Применяем пресет, если это первый запуск ИЛИ если ID пресета изменился
-                    if (!hasPreset || header->preset_id != currentPresetId) {
-                        hasPreset = true;
-                        currentPresetId = header->preset_id;
-                        startTime = millis(); // Сбрасываем таймер
-                        Serial.printf("[NET] Preset %lu loaded from Orange Pi!\n", currentPresetId);
-                    } 
-                } else {
-                    Serial.println("[NET] Error: Invalid binary header");
-                }
+            if (bytesRead == (size_t)payloadSize) {
+                applyLoadedBuffer();
             }
         }
     }
@@ -137,17 +143,22 @@ void renderFrame() {
 
     const PresetHeader* header = (const PresetHeader*)presetBuffer;
     const LedInfo* ledTable = (const LedInfo*)(presetBuffer + sizeof(PresetHeader));
-    const Frame* framesPool = (const Frame*)(presetBuffer + sizeof(PresetHeader) + (NUM_LEDS * sizeof(LedInfo)));
+    
+    // ВАЖНО: смещение до framesPool зависит от фактического количества записей в ledTable (1 или 200)
+    const Frame* framesPool = (const Frame*)(presetBuffer + sizeof(PresetHeader) + (header->led_count * sizeof(LedInfo)));
+    const bool isSingleTemplate = (header->led_count == 1);
 
-    for (int i = 0; i < header->led_count; i++) {
-        const LedInfo& led = ledTable[i];
+    for (int i = 0; i < NUM_LEDS; i++) {
+        // Если пресет сжатый — все 200 диодов используют ledTable[0], а фаза накапливается как phase_ms * (i + 1)
+        const LedInfo& led = isSingleTemplate ? ledTable[0] : ledTable[i];
+        const uint32_t effectivePhase = isSingleTemplate ? (led.phase_ms * (uint32_t)(i + 1)) : led.phase_ms;
+
         if (led.frame_count == 0) {
             strip.SetPixelColor(i, RgbColor(0, 0, 0));
             continue;
         }
 
-        // 🆕 Учитываем фазовый сдвиг конкретного диода
-        uint32_t current_t = ((now - startTime) + led.phase_ms) % led.loop_duration_ms;
+        uint32_t current_t = ((now - startTime) + effectivePhase) % led.loop_duration_ms;
 
         const Frame* ledFrames = &framesPool[led.start_index];
         const Frame* prevFrame = &ledFrames[led.frame_count - 1];
@@ -161,7 +172,6 @@ void renderFrame() {
             }
         }
 
-        // Интерполяция времени (без изменений)
         uint32_t dt = nextFrame->t - prevFrame->t;
         uint32_t elapsed = current_t - prevFrame->t;
 
@@ -182,8 +192,6 @@ void renderFrame() {
         if (k > 1.0) k = 1.0;
         if (k < 0.0) k = 0.0;
 
-        // 🆕 ИНТЕРПОЛЯЦИЯ В ГАММА-ПРОСТРАНСТВЕ
-        // Сначала применяем гамму к цветам кадров
         uint8_t prevR_gamma = gammaTable[prevFrame->r];
         uint8_t prevG_gamma = gammaTable[prevFrame->g];
         uint8_t prevB_gamma = gammaTable[prevFrame->b];
@@ -192,12 +200,10 @@ void renderFrame() {
         uint8_t nextG_gamma = gammaTable[nextFrame->g];
         uint8_t nextB_gamma = gammaTable[nextFrame->b];
 
-        // Интерполируем в гамма-пространстве
         uint8_t r = prevR_gamma + (uint8_t)((nextR_gamma - prevR_gamma) * k);
         uint8_t g = prevG_gamma + (uint8_t)((nextG_gamma - prevG_gamma) * k);
         uint8_t b = prevB_gamma + (uint8_t)((nextB_gamma - prevB_gamma) * k);
 
-        // Результат уже в гамма-пространстве, НЕ применяем gammaTable ещё раз
         strip.SetPixelColor(i, RgbColor(r, g, b));
     }
     strip.Show();
