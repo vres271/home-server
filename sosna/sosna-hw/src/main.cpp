@@ -1,14 +1,36 @@
 #include <Arduino.h>
 #include <ESP8266WiFi.h>
-#include <ESPAsyncWebServer.h>
+#include <ESPAsyncWebServer.h>    // 1. Сначала подключаем ESPAsyncWebServer
+
+// 2. Сбрасываем конфликтующие enum-ы перед подключением WiFiManager,
+// так как WiFiManager внутри себя подключает стандартный ESP8266WebServer.h
+#define HTTP_ANY _WM_HTTP_ANY
+#define HTTP_GET _WM_HTTP_GET
+#define HTTP_HEAD _WM_HTTP_HEAD
+#define HTTP_POST _WM_HTTP_POST
+#define HTTP_PUT _WM_HTTP_PUT
+#define HTTP_PATCH _WM_HTTP_PATCH
+#define HTTP_DELETE _WM_HTTP_DELETE
+#define HTTP_OPTIONS _WM_HTTP_OPTIONS
+#include <WiFiManager.h>
+#undef HTTP_ANY
+#undef HTTP_GET
+#undef HTTP_HEAD
+#undef HTTP_POST
+#undef HTTP_PUT
+#undef HTTP_PATCH
+#undef HTTP_DELETE
+#undef HTTP_OPTIONS
+
 #include <ESP8266HTTPClient.h>
 #include <NeoPixelBus.h>
-#include <math.h> // Для fabs
+#include <math.h>
 
 // ================= КОНФИГУРАЦИЯ =================
-#define WIFI_SSID "TP-Link_49CB"        // ЗАМЕНИТЕ на вашу сеть
-#define WIFI_PASS "sukaher271"          // ЗАМЕНИТЕ на ваш пароль
 #define ORANGE_PI_IP "192.168.0.150"    // IP вашего Orange Pi
+#define AP_NAME "Sosna-LED-Setup"       // Имя точки доступа для настройки Wi-Fi
+// Сброс сохраенных данных WiFi:
+// curl -X POST http://192.168.0.113/reset-wifi
 
 #define LED_PIN 5  // D1 на WeMos (через преобразователь уровней)
 #define NUM_LEDS 200
@@ -229,13 +251,30 @@ void setup() {
     strip.Begin();
     strip.Show();
 
+    // Настройка Wi-Fi через WiFiManager
     WiFi.mode(WIFI_STA);
-    WiFi.begin(WIFI_SSID, WIFI_PASS);
-    Serial.print("[NET] Connecting to WiFi");
-    while (WiFi.status() != WL_CONNECTED) {
-        delay(500);
-        Serial.print(".");
+    WiFiManager wm;
+
+    // Визуальная индикация: если запустился портал настройки — подсвечиваем гирлянду синим
+    wm.setAPCallback([](WiFiManager *myWiFiManager) {
+        Serial.println("[NET] Entered WiFi config mode! AP: " + myWiFiManager->getConfigPortalSSID());
+        uint8_t blue = gammaTable[80]; // Неяркий комфортный синий
+        for (int i = 0; i < NUM_LEDS; i++) {
+            strip.SetPixelColor(i, RgbColor(0, 0, blue));
+        }
+        strip.Show();
+    });
+
+    // Таймаут портала (3 минуты): если свет моргнул и роутер грузится дольше ESP,
+    // через 180 сек ESP перезагрузится и снова попробует подключиться к роутеру сама
+    wm.setConfigPortalTimeout(180);
+
+    if (!wm.autoConnect(AP_NAME)) {
+        Serial.println("[NET] Failed to connect and hit timeout, restarting...");
+        delay(1000);
+        ESP.restart();
     }
+
     Serial.println("\n[NET] Connected! IP: " + WiFi.localIP().toString());
 
     server.on("/status", HTTP_GET, [](AsyncWebServerRequest *request) {
@@ -246,6 +285,20 @@ void setup() {
         json += "\"rssi\":" + String(WiFi.RSSI());
         json += "}";
         request->send(200, "application/json", json);
+    });
+
+    server.on("/notify", HTTP_POST, [](AsyncWebServerRequest *request) {
+        if (request->hasParam("preset_id")) {
+            expectedPresetId = strtoul(request->getParam("preset_id")->value().c_str(), NULL, 10);
+            Serial.printf("[NET] Push notification received! New preset_id: %lu\n", expectedPresetId);
+        } else {
+            Serial.println("[NET] Push notification received!");
+        }
+        
+        needFetchPreset = true;
+        lastRetryAttempt = 0;
+        
+        request->send(200, "text/plain", "OK");
     });
 
     server.on("/preset", HTTP_POST, [](AsyncWebServerRequest *request) {
@@ -262,36 +315,23 @@ void setup() {
         memcpy(presetBuffer + index, data, len);
 
         if (index + len == total) {
-            const PresetHeader* header = (const PresetHeader*)presetBuffer;
-            if (header->magic == MAGIC_NUMBER && header->led_count == NUM_LEDS) {
-                hasPreset = true;
-                currentPresetId = header->preset_id;
-                startTime = millis();
-                Serial.printf("[NET] Preset %lu applied via POST!\n", currentPresetId);
-            } else {
-                Serial.println("[NET] Error: Invalid binary header!");
+            hasPreset = false;
+            if (!applyLoadedBuffer()) {
                 hasPreset = false;
             }
         }
     });
 
-    server.onNotFound([](AsyncWebServerRequest *request) {
-        request->send(404, "text/plain", "Not Found");
+    // Опциональный эндпоинт для сброса настроек Wi-Fi по HTTP-запросу (если смените роутер)
+    server.on("/reset-wifi", HTTP_POST, [](AsyncWebServerRequest *request) {
+        request->send(200, "text/plain", "WiFi settings erased. Restarting...");
+        delay(500);
+        WiFi.disconnect(true);
+        ESP.restart();
     });
 
-    server.on("/notify", HTTP_POST, [](AsyncWebServerRequest *request) {
-        if (request->hasParam("preset_id")) {
-            expectedPresetId = strtoul(request->getParam("preset_id")->value().c_str(), NULL, 10);
-            Serial.printf("[NET] Push notification received! New preset_id: %lu\n", expectedPresetId);
-        } else {
-            Serial.println("[NET] Push notification received!");
-        }
-        
-        // Ставим флаг, чтобы основной loop() скачал новый пресет
-        needFetchPreset = true;
-        lastRetryAttempt = 0; // Сбрасываем задержку повтора, чтобы скачать мгновенно
-        
-        request->send(200, "text/plain", "OK");
+    server.onNotFound([](AsyncWebServerRequest *request) {
+        request->send(404, "text/plain", "Not Found");
     });
 
     server.begin();
